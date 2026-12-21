@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, getTableColumns, inArray, ne, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { batch, db, newId } from "../db/client";
-import { acte, actePage, annotation, lien, lieu, page, releve, source, type Acte, type Rect } from "../db/schema";
+import { acte, actePage, annotation, couple, filiation, individu, lien, lieu, page, releve, source, tache, type Acte, type Rect } from "../db/schema";
 import type { ImageEnregistree } from "../lib/images";
+import { nomComplet } from "../lib/libelles";
 // Côté serveur uniquement : ce module n'est jamais chargé par le navigateur (appels RPC).
 import { supprimerImage } from "../../serveur/fichiers";
 import { sansTrace, verifierVersion, versionDe } from "./version";
@@ -154,15 +156,169 @@ export async function retirerPage(acteId: string, pageId: string) {
   await nettoyerPagesOrphelines([pageId]);
 }
 
-export async function supprimerActe(id: string) {
-  const pages = await db.select({ id: actePage.pageId }).from(actePage).where(eq(actePage.acteId, id));
-  await db.batch([
-    // Les lignes d'index qui renvoyaient à cet acte redeviennent « à trouver ».
-    // (Fait ici : certaines bases n'ont pas le ON DELETE SET NULL sur cette colonne.)
-    db.update(releve).set({ acteRenvoiId: null }).where(eq(releve.acteRenvoiId, id)),
-    db.delete(acte).where(eq(acte.id, id)),
+export type RaisonRefus =
+  | { type: "naissance" | "deces"; individuId: string; individuNom: string }
+  | { type: "mariage"; coupleId: string }
+  | { type: "filiation"; filiationId: string }
+  | { type: "index"; acteId: string; titre: string };
+/** `force` : écarté pour ces raisons, mais l'utilisateur a choisi de le supprimer quand même. */
+export type ActeEcarte = { id: string; titre: string; nature: string; raisons: RaisonRefus[]; force: boolean };
+export type ApercuSuppression = {
+  supprimables: { id: string; titre: string; nature: string }[];
+  ecartes: ActeEcarte[];
+  inconnus: string[];
+  avertissements: { id: string; titre: string; taches: number; portraits: number }[];
+};
+export type ResultatSuppression = { supprimes: string[]; ecartes: ActeEcarte[]; inconnus: string[] };
+
+// Limite de variables SQLite : on découpe les listes d'identifiants en blocs.
+const TAILLE_BLOC = 500;
+function enBlocs<T>(liste: T[], taille = TAILLE_BLOC): T[][] {
+  const blocs: T[][] = [];
+  for (let i = 0; i < liste.length; i += taille) blocs.push(liste.slice(i, i + taille));
+  return blocs;
+}
+
+// Ce qui empêche de supprimer chaque document (preuve d'une naissance, d'un décès, d'un couple, d'une filiation,
+// ou cible d'une ligne d'index d'un autre document hors lot) et ce qui sera perdu sans bloquer (tâches, portraits).
+// `forcer` : documents à supprimer malgré leurs raisons (les liens de preuve vers eux seront retirés).
+async function blocagesActes(ids: string[], forcer: string[] = []): Promise<ApercuSuppression> {
+  const demandes = [...new Set(ids)];
+  const forces = new Set(forcer);
+  if (!demandes.length) return { supprimables: [], ecartes: [], inconnus: [], avertissements: [] };
+
+  const existants = new Map<string, { id: string; titre: string; nature: string }>();
+  for (const bloc of enBlocs(demandes)) {
+    const lignes = await db.select({ id: acte.id, titre: acte.titre, nature: acte.nature }).from(acte).where(inArray(acte.id, bloc));
+    for (const l of lignes) existants.set(l.id, l);
+  }
+  const inconnus = demandes.filter((id) => !existants.has(id));
+  const lot = new Set(existants.keys());
+
+  const raisons = new Map<string, RaisonRefus[]>();
+  const ajouter = (acteId: string, raison: RaisonRefus) => {
+    const liste = raisons.get(acteId);
+    if (liste) liste.push(raison);
+    else raisons.set(acteId, [raison]);
+  };
+  const idx = alias(acte, "acte_index");
+  const renvois: { cible: string; acteId: string; titre: string }[] = [];
+  for (const bloc of enBlocs([...lot])) {
+    const naissances = await db
+      .select({ id: individu.id, nom: individu.nom, prenoms: individu.prenoms, acteId: individu.acteNaissanceId })
+      .from(individu)
+      .where(inArray(individu.acteNaissanceId, bloc));
+    for (const n of naissances) ajouter(n.acteId!, { type: "naissance", individuId: n.id, individuNom: nomComplet(n) });
+    const deces = await db
+      .select({ id: individu.id, nom: individu.nom, prenoms: individu.prenoms, acteId: individu.acteDecesId })
+      .from(individu)
+      .where(inArray(individu.acteDecesId, bloc));
+    for (const d of deces) ajouter(d.acteId!, { type: "deces", individuId: d.id, individuNom: nomComplet(d) });
+    const couples = await db.select({ id: couple.id, acteId: couple.acteId }).from(couple).where(inArray(couple.acteId, bloc));
+    for (const c of couples) ajouter(c.acteId!, { type: "mariage", coupleId: c.id });
+    const filiations = await db.select({ id: filiation.id, acteId: filiation.acteId }).from(filiation).where(inArray(filiation.acteId, bloc));
+    for (const f of filiations) ajouter(f.acteId!, { type: "filiation", filiationId: f.id });
+    const lignes = await db
+      .selectDistinct({ cible: releve.acteRenvoiId, acteId: releve.acteId, titre: idx.titre })
+      .from(releve)
+      .innerJoin(idx, eq(idx.id, releve.acteId))
+      .where(inArray(releve.acteRenvoiId, bloc));
+    for (const r of lignes) if (r.acteId !== r.cible) renvois.push({ cible: r.cible!, acteId: r.acteId, titre: r.titre });
+  }
+
+  // Un renvoi d'index ne bloque pas si l'index est lui-même supprimé avec sa cible. Mais un index écarté
+  // (parce qu'il sert de preuve) reste en place : sa cible doit alors rester aussi, ce qui peut à son tour
+  // bloquer d'autres cibles. On retire donc les documents bloqués jusqu'à stabilité.
+  // Un document forcé est supprimé quoi qu'il arrive : il ne retient pas ses cibles et n'est jamais retiré.
+  const supprimes = new Set([...lot].filter((id) => !raisons.has(id) || forces.has(id)));
+  for (let change = true; change; ) {
+    change = false;
+    for (const r of renvois) {
+      if (supprimes.has(r.cible) && !supprimes.has(r.acteId) && !forces.has(r.cible)) {
+        supprimes.delete(r.cible);
+        change = true;
+      }
+    }
+  }
+  for (const r of renvois) {
+    if (!supprimes.has(r.acteId)) ajouter(r.cible, { type: "index", acteId: r.acteId, titre: r.titre });
+  }
+
+  const supprimables: ApercuSuppression["supprimables"] = [];
+  const ecartes: ActeEcarte[] = [];
+  for (const id of demandes) {
+    const a = existants.get(id);
+    if (!a) continue;
+    const r = raisons.get(id);
+    if (r?.length) ecartes.push({ ...a, raisons: r, force: forces.has(id) });
+    else supprimables.push(a);
+  }
+
+  const taches = new Map<string, number>();
+  const portraits = new Map<string, number>();
+  const aSupprimer = [...supprimables.map((a) => a.id), ...ecartes.filter((e) => e.force).map((e) => e.id)];
+  for (const bloc of enBlocs(aSupprimer)) {
+    const t = await db
+      .select({ acteId: tache.acteId, n: sql<number>`count(*)` })
+      .from(tache)
+      .where(inArray(tache.acteId, bloc))
+      .groupBy(tache.acteId);
+    for (const l of t) taches.set(l.acteId!, Number(l.n));
+    const p = await db
+      .select({ acteId: annotation.acteId, n: sql<number>`count(*)` })
+      .from(individu)
+      .innerJoin(annotation, eq(annotation.id, individu.portraitAnnotationId))
+      .where(inArray(annotation.acteId, bloc))
+      .groupBy(annotation.acteId);
+    for (const l of p) portraits.set(l.acteId!, Number(l.n));
+  }
+  const avertissements = [...supprimables, ...ecartes.filter((e) => e.force)]
+    .filter((a) => (taches.get(a.id) ?? 0) > 0 || (portraits.get(a.id) ?? 0) > 0)
+    .map((a) => ({ id: a.id, titre: a.titre, taches: taches.get(a.id) ?? 0, portraits: portraits.get(a.id) ?? 0 }));
+
+  return { supprimables, ecartes, inconnus, avertissements };
+}
+
+/** Ce qui se passerait si on supprimait ces documents (lecture seule) : pour la confirmation. */
+export async function apercuSuppressionActes(ids: string[], forcer: string[] = []): Promise<ApercuSuppression> {
+  return blocagesActes(ids, forcer);
+}
+
+// Suppression sans garde : une seule logique partagée par supprimerActe et supprimerActes.
+async function supprimerSansGarde(ids: string[]) {
+  if (!ids.length) return;
+  const pageIds = new Set<string>();
+  for (const bloc of enBlocs(ids)) {
+    const pages = await db.select({ id: actePage.pageId }).from(actePage).where(inArray(actePage.acteId, bloc));
+    for (const p of pages) pageIds.add(p.id);
+  }
+  const operations = enBlocs(ids).flatMap((bloc) => [
+    // Les lignes d'index qui renvoyaient à ces actes redeviennent « à trouver », et les fiches perdent
+    // ces actes comme preuve (suppression forcée). Fait ici : certaines bases n'ont pas le ON DELETE SET NULL.
+    db.update(releve).set({ acteRenvoiId: null }).where(inArray(releve.acteRenvoiId, bloc)),
+    db.update(individu).set({ acteNaissanceId: null }).where(inArray(individu.acteNaissanceId, bloc)),
+    db.update(individu).set({ acteDecesId: null }).where(inArray(individu.acteDecesId, bloc)),
+    db.update(couple).set({ acteId: null }).where(inArray(couple.acteId, bloc)),
+    db.update(filiation).set({ acteId: null }).where(inArray(filiation.acteId, bloc)),
+    db.delete(acte).where(inArray(acte.id, bloc)),
   ]);
-  await nettoyerPagesOrphelines(pages.map((p) => p.id));
+  await db.batch(operations as [(typeof operations)[number], ...(typeof operations)[number][]]);
+  for (const bloc of enBlocs([...pageIds])) await nettoyerPagesOrphelines(bloc);
+}
+
+export async function supprimerActe(id: string) {
+  await supprimerSansGarde([id]);
+}
+
+/**
+ * Supprime un lot de documents ; ceux qui servent de preuve sont écartés (recalcul côté serveur),
+ * sauf ceux de `forcer` : ils sont supprimés et les fiches ou lignes d'index qui les citaient perdent ce lien.
+ */
+export async function supprimerActes(ids: string[], forcer: string[] = []): Promise<ResultatSuppression> {
+  const { supprimables, ecartes, inconnus } = await blocagesActes(ids, forcer);
+  const supprimes = [...supprimables.map((a) => a.id), ...ecartes.filter((e) => e.force).map((e) => e.id)];
+  await supprimerSansGarde(supprimes);
+  return { supprimes, ecartes: ecartes.filter((e) => !e.force), inconnus };
 }
 
 // Liens internet

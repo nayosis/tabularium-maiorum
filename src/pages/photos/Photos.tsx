@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Badge, Button, Center, Checkbox, Group, Overlay, Paper, ScrollArea, Select, SimpleGrid, Stack, Text, TextInput, Title, Drawer,
+  Badge, Button, Center, Checkbox, Group, Overlay, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput, Title, Drawer,
 } from "@mantine/core";
-import { IconFilter, IconFolderPlus, IconPhoto, IconPhotoPlus, IconSearch, IconUpload } from "@tabler/icons-react";
+import { IconFilter, IconFolderPlus, IconLayoutGrid, IconList, IconPhoto, IconPhotoPlus, IconSearch, IconTrash, IconUpload, IconX } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { creerActe } from "../../data/actes";
 import { listePhotos, type PhotoListe } from "../../data/photos";
 import { creerRegistre, listeRegistres } from "../../data/registres";
+import { ModalSuppressionActes } from "../../components/ModalSuppressionActes";
 import { IndividuSelect } from "../../components/selects";
 import { useImportImages } from "../../hooks/useImportImages";
 import { choisirImages, importerFichier, urlImage, type ImageEnregistree } from "../../lib/images";
@@ -79,6 +80,109 @@ function Vignette({ p }: { p: PhotoListe }) {
   );
 }
 
+function ListePhotos(props: {
+  photos: PhotoListe[];
+  cases: boolean;
+  telephone: boolean;
+  selection: Set<string>;
+  onBasculer: (ids: string[], coche: boolean) => void;
+}) {
+  const { photos, cases, telephone, selection, onBasculer } = props;
+  const tout = photos.length > 0 && photos.every((p) => selection.has(p.id));
+  const partiel = !tout && photos.some((p) => selection.has(p.id));
+  return (
+    <Table verticalSpacing="xs" highlightOnHover>
+      <Table.Thead>
+        <Table.Tr>
+          {cases && (
+            <Table.Th w={36}>
+              <Checkbox
+                checked={tout}
+                indeterminate={partiel}
+                disabled={photos.length === 0}
+                onChange={(e) => onBasculer(photos.map((p) => p.id), e.currentTarget.checked)}
+                aria-label="Tout sélectionner"
+              />
+            </Table.Th>
+          )}
+          <Table.Th w={64} />
+          <Table.Th>Titre</Table.Th>
+          <Table.Th>Date</Table.Th>
+          {!telephone && <Table.Th>Album</Table.Th>}
+          {!telephone && <Table.Th>Personnes</Table.Th>}
+          {!telephone && <Table.Th>Lieu</Table.Th>}
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {photos.map((p) => {
+          const ouvrir = (e: React.MouseEvent) => clicOuvrir(e, `/actes/${p.id}`);
+          const cochee = selection.has(p.id);
+          return (
+            <Table.Tr key={p.id} className="ligne-cliquable" bg={cochee ? "var(--t-fond-accent)" : undefined} onClick={ouvrir} onAuxClick={ouvrir}>
+              {cases && (
+                <Table.Td onClick={(e) => e.stopPropagation()} onAuxClick={(e) => e.stopPropagation()}>
+                  <Checkbox checked={cochee} onChange={(e) => onBasculer([p.id], e.currentTarget.checked)} aria-label={`Sélectionner ${p.titre}`} />
+                </Table.Td>
+              )}
+              <Table.Td>
+                {p.fichier ? (
+                  <img
+                    src={urlImage(p.fichier)}
+                    alt={p.titre}
+                    loading="lazy"
+                    style={{ width: 48, height: 36, objectFit: "cover", display: "block", borderRadius: 4 }}
+                  />
+                ) : (
+                  <Center w={48} h={36} style={{ background: "var(--t-fond-doux)", borderRadius: 4 }}>
+                    <IconPhoto size={24} color="var(--mantine-color-gray-5)" />
+                  </Center>
+                )}
+              </Table.Td>
+              <Table.Td>
+                <Group gap={6}>
+                  <Text size="sm" fw={600} lineClamp={2}>
+                    {p.titre}
+                  </Text>
+                  {p.nbImages > 1 && (
+                    <Badge size="xs" variant="light" color="gray">
+                      recto / verso
+                    </Badge>
+                  )}
+                </Group>
+              </Table.Td>
+              <Table.Td>
+                <Text size="sm">{afficherDate(p.date)}</Text>
+              </Table.Td>
+              {!telephone && (
+                <Table.Td>
+                  <Text size="sm">{p.albumTitre}</Text>
+                </Table.Td>
+              )}
+              {!telephone && (
+                <Table.Td>
+                  <Group gap={6}>
+                    <Text size="sm">{p.identifies.map((i) => nomComplet(i)).join(", ")}</Text>
+                    {p.nbInconnus > 0 && (
+                      <Badge size="xs" color="orange" variant="light">
+                        {p.nbInconnus} à identifier
+                      </Badge>
+                    )}
+                  </Group>
+                </Table.Td>
+              )}
+              {!telephone && (
+                <Table.Td>
+                  <Text size="sm">{p.lieuNom}</Text>
+                </Table.Td>
+              )}
+            </Table.Tr>
+          );
+        })}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
 /** Galerie des photographies : portraits, photos de groupe… avec albums et personnes identifiées. */
 export function Photos() {
   const { telephone } = useEcran();
@@ -90,7 +194,24 @@ export function Photos() {
   const [personne, setPersonne] = useMemoire<string | null>("photos.personne", null);
   const [aIdentifier, setAIdentifier] = useMemoire("photos.aIdentifier", false);
   const [texte, setTexte] = useMemoire("photos.texte", "");
+  const [vue, setVue] = useMemoire<"grille" | "liste">("photos.vue", "grille");
+  // Sélection gardée en mémoire (comme les filtres) : ouvrir une photo par erreur puis revenir ne la perd pas.
+  const [selectionMemo, setSelectionMemo] = useMemoire<string[]>("photos.selection", []);
+  const selection = new Set(selectionMemo);
+  const setSelection = (s: Set<string> | ((prec: Set<string>) => Set<string>)) =>
+    setSelectionMemo((prec) => [...(typeof s === "function" ? s(new Set(prec)) : s)]);
+  const [suppression, setSuppression] = useState(false);
   const defilement = useDefilement("photos", isSuccess);
+  const cases = !LECTURE_SEULE && !telephone && vue === "liste";
+
+  // Vider la sélection quand un filtre ou la vue change, mais pas au retour sur la page (valeurs inchangées).
+  const filtresCle = JSON.stringify([album, personne, aIdentifier, texte, vue]);
+  const filtresPrec = useRef(filtresCle);
+  useEffect(() => {
+    if (filtresPrec.current === filtresCle) return;
+    filtresPrec.current = filtresCle;
+    setSelectionMemo([]);
+  }, [filtresCle, setSelectionMemo]);
 
   // Albums : registres de type « Album photo », et tout registre qui contient déjà des photos.
   const avecPhotos = new Set(photos.map((p) => p.sourceId).filter(Boolean));
@@ -107,6 +228,28 @@ export function Photos() {
         sansAccents(
           `${p.titre} ${p.description ?? ""} ${p.date ?? ""} ${p.lieuNom ?? ""} ${p.albumTitre ?? ""} ${p.identifies.map((i) => nomComplet(i)).join(" ")}`,
         ).includes(sansAccents(texte))),
+  );
+
+  const ids = filtrees.filter((p) => selection.has(p.id)).map((p) => p.id);
+  const basculer = (lot: string[], coche: boolean) =>
+    setSelection((prec) => {
+      const s = new Set(prec);
+      for (const id of lot) {
+        if (coche) s.add(id);
+        else s.delete(id);
+      }
+      return s;
+    });
+  const bascule = (
+    <SegmentedControl
+      size="xs"
+      value={vue}
+      onChange={(v) => setVue(v as "grille" | "liste")}
+      data={[
+        { value: "grille", label: <Group gap={4} wrap="nowrap"><IconLayoutGrid size={14} />Grille</Group> },
+        { value: "liste", label: <Group gap={4} wrap="nowrap"><IconList size={14} />Liste</Group> },
+      ]}
+    />
   );
 
   const filtres = (
@@ -184,6 +327,7 @@ export function Photos() {
           <Button variant={album || personne || aIdentifier ? "filled" : "default"} leftSection={<IconFilter size={16} />} onClick={() => setFiltresOuverts(true)}>
             Filtres
           </Button>
+          {bascule}
         </Group>
       ) : (
         <Group>
@@ -198,6 +342,7 @@ export function Photos() {
           <Text size="sm" c="dimmed">
             {filtrees.length} photo{filtrees.length > 1 ? "s" : ""}
           </Text>
+          {bascule}
         </Group>
       )}
       <Drawer opened={filtresOuverts} onClose={() => setFiltresOuverts(false)} position="bottom" size="auto" title={`Filtres · ${filtrees.length} photo${filtrees.length > 1 ? "s" : ""}`}>
@@ -205,6 +350,22 @@ export function Photos() {
           {filtres}
         </Stack>
       </Drawer>
+
+      {cases && ids.length > 0 && (
+        <Paper withBorder p="xs" bg="var(--t-fond-accent)">
+          <Group gap="sm">
+            <Text size="sm" fw={600}>
+              {ids.length} sélectionnée{ids.length > 1 ? "s" : ""}
+            </Text>
+            <Button size="xs" variant="default" leftSection={<IconX size={14} />} onClick={() => setSelection(new Set())}>
+              Tout désélectionner
+            </Button>
+            <Button size="xs" color="red" variant="light" leftSection={<IconTrash size={14} />} onClick={() => setSuppression(true)}>
+              Supprimer
+            </Button>
+          </Group>
+        </Paper>
+      )}
 
       <ScrollArea flex={1} {...defilement}>
         {photos.length === 0 ? (
@@ -214,6 +375,19 @@ export function Photos() {
               <Text>Aucune photo. Glissez des portraits ou des photos de groupe pour commencer.</Text>
             </Stack>
           </Center>
+        ) : filtrees.length === 0 && vue === "grille" ? (
+          <Text c="dimmed" ta="center" py="xl">
+            Aucune photo ne correspond aux filtres.
+          </Text>
+        ) : vue === "liste" ? (
+          <>
+            <ListePhotos photos={filtrees} cases={cases} telephone={telephone} selection={selection} onBasculer={basculer} />
+            {filtrees.length === 0 && (
+              <Text c="dimmed" ta="center" py="xl">
+                Aucune photo ne correspond aux filtres.
+              </Text>
+            )}
+          </>
         ) : (
           <SimpleGrid cols={{ base: 2, sm: 3, md: 4, xl: 6 }} spacing="md">
             {filtrees.map((p) => (
@@ -222,6 +396,8 @@ export function Photos() {
           </SimpleGrid>
         )}
       </ScrollArea>
+
+      <ModalSuppressionActes ids={ids} opened={suppression} onClose={() => setSuppression(false)} onFait={() => setSelection(new Set())} />
     </Stack>
   );
 }

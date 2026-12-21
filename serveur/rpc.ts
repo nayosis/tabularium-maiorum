@@ -23,7 +23,7 @@ export type Droit = "lecture" | "ecriture";
 
 /** Fonctions qui ne modifient rien. Toute autre fonction exposée exige le droit d'écriture. */
 const LECTURE = new Set([
-  "listeActes", "chargerActe", "voisinsDansLaLiasse", "annotationsPages", "listeSources",
+  "listeActes", "chargerActe", "voisinsDansLaLiasse", "annotationsPages", "listeSources", "apercuSuppressionActes",
   "listeIndividus", "chargerIndividu", "donneesArbre",
   "listeLieux", "usagesLieux", "rattachementsLieu",
   "listePhotos", "photosIndividu",

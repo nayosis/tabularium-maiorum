@@ -10,6 +10,7 @@ const LIBELLES: Record<string, string> = {
   creerActe: "Nouveau document",
   majActe: "Document modifié",
   supprimerActe: "Document supprimé",
+  supprimerActes: "Documents supprimés",
   ajouterPages: "Pages ajoutées",
   retirerPage: "Page retirée",
   creerActeSurPages: "Nouvel acte sur une image",
