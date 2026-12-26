@@ -5,12 +5,33 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la nu
 
 ## [Non publié]
 
+## [1.12.0] — 2026-12-26
+
 ### Ajouté
 
 - **Arbre : actes à portée.** Une pastille orange signale les actes de naissance et de décès qui manquent alors que
   le jour exact et la commune sont déjà connus (par un acte de mariage, par exemple) : il ne reste qu'à ouvrir le bon
   registre. Le bouton « Actes à portée » les compte dans l'arbre affiché et atténue les autres personnes ; le panneau
   de la personne le rappelle sous la date et le lieu.
+- **Photos : vue liste.** Une bascule Grille / Liste, mémorisée ; la liste montre la miniature, le titre, la date,
+  l'album, les personnes et le lieu.
+- **Suppression groupée** des photos (en vue liste) et des documents : cocher, puis « Supprimer ». La confirmation
+  indique ce qui sera supprimé. Les documents qui servent de preuve (naissance, décès, mariage, filiation, ligne
+  d'index) sont écartés, avec la raison ; on peut les cocher pour les supprimer quand même, ce qui retire les liens
+  de preuve vers eux. Merci à Adrien Corvisier.
+
+### English
+
+- **Tree: records within reach.** An orange badge marks missing birth and death records when the exact day and the
+  place are already known (from a marriage record, for instance): just open the right register. The “Actes à portée”
+  button counts them in the displayed tree and dims everyone else; the person's panel repeats it under the date and
+  place.
+- **Photos: list view.** A remembered Grid / List switch; the list shows the thumbnail, title, date, album, people
+  and place.
+- **Bulk deletion** of photos (in list view) and documents: tick them, then “Supprimer”. The confirmation shows what
+  will be deleted. Documents used as evidence (birth, death, marriage, parentage, index entry) are left out, with the
+  reason; you can tick them to delete them anyway, which removes the evidence links to them. Thanks to Adrien
+  Corvisier.
 
 ## [1.11.0] — 2026-10-29
 
@@ -234,7 +255,8 @@ Première version publique.
 - **Installation** : version ordinateur (Windows, macOS, Linux) ou serveur Docker (amd64, arm64) ; compte
   administrateur créé au premier lancement.
 
-[Non publié]: https://github.com/nayosis/tabularium-maiorum/compare/v1.11.0...HEAD
+[Non publié]: https://github.com/nayosis/tabularium-maiorum/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.8.0...v1.9.0
