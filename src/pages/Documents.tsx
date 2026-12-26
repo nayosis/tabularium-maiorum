@@ -4,7 +4,7 @@ import {
   Switch, Table, Text, TextInput, Title, Tooltip,
 } from "@mantine/core";
 import {
-  IconBooks, IconChevronDown, IconChevronRight, IconExternalLink, IconFolderPlus, IconFolders, IconPhotoPlus, IconSearch, IconUpload,
+  IconBooks, IconChevronDown, IconChevronRight, IconExternalLink, IconFolderPlus, IconFolders, IconPhotoPlus, IconSearch, IconTrash, IconUpload,
   IconX,
 } from "@tabler/icons-react";
 import { openUrl } from "../lib/liens";
@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { creerActe, creerSource, listeActes, majSource, majStatutActes, regrouperDansRegistre, type ActeListe } from "../data/actes";
 import { creerRegistre, listeRegistres } from "../data/registres";
+import { ModalSuppressionActes } from "../components/ModalSuppressionActes";
 import { SourceSelect } from "../components/selects";
 import { clicOuvrir, useDefilement, useMemoire } from "../lib/onglets";
 import { useImportImages } from "../hooks/useImportImages";
@@ -72,6 +73,7 @@ function DocumentsComplets() {
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [ignorees, setIgnorees] = useState<Set<string>>(new Set());
   const [ranger, setRanger] = useState(false);
+  const [supprimer, setSupprimer] = useState(false);
 
   const registres = listeReg.map((r) => ({ value: r.id, label: r.titre }));
   const infosRegistre = new Map(listeReg.map((r) => [r.id, r]));
@@ -353,6 +355,9 @@ function DocumentsComplets() {
                 ))}
               </Menu.Dropdown>
             </Menu>
+            <Button size="xs" color="red" variant="light" leftSection={<IconTrash size={14} />} onClick={() => setSupprimer(true)}>
+              Supprimer…
+            </Button>
             <ActionIcon variant="subtle" ml="auto" onClick={() => setSelection(new Set())} title="Tout désélectionner">
               <IconX size={16} />
             </ActionIcon>
@@ -479,6 +484,7 @@ function DocumentsComplets() {
         )}
       </ScrollArea>
 
+      <ModalSuppressionActes ids={ids} opened={supprimer} onClose={() => setSupprimer(false)} onFait={() => setSelection(new Set())} />
       <ModalRanger
         opened={ranger}
         onClose={() => setRanger(false)}

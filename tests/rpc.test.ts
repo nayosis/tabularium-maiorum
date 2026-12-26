@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { lireJournal } from "../serveur/journal";
 import { FONCTIONS } from "../serveur/rpc";
 import { SUPER, serveurDeTest } from "./outils-serveur";
 
@@ -11,6 +12,8 @@ describe("RPC", () => {
     expect(FONCTIONS.get("chargerActe")?.droit).toBe("lecture");
     expect(FONCTIONS.get("creerIndividu")?.droit).toBe("ecriture");
     expect(FONCTIONS.get("supprimerActe")?.droit).toBe("ecriture");
+    expect(FONCTIONS.get("supprimerActes")?.droit).toBe("ecriture");
+    expect(FONCTIONS.get("apercuSuppressionActes")?.droit).toBe("lecture");
     expect(FONCTIONS.get("doutesIndividu")?.droit).toBe("lecture");
     expect(FONCTIONS.get("listeDoutes")?.droit).toBe("lecture");
     expect(FONCTIONS.get("creerDoute")?.droit).toBe("ecriture");
@@ -34,5 +37,22 @@ describe("RPC", () => {
   test("fonction inconnue : 404 ; arguments invalides : 422", async () => {
     expect((await s.rpc("dropTable", [], cookie)).status).toBe(404);
     expect((await s.requete("/api/rpc/listeIndividus", { corps: {}, cookie })).status).toBe(422);
+  });
+
+  test("suppression groupée par RPC : droits, aperçu en lecture, journal", async () => {
+    const id = (await (await s.rpc("creerActe", [[{ fichier: "rpc.jpg", largeur: 1, hauteur: 1 }]], cookie)).json()).resultat;
+    const lecteur = await s.compte("lecteur-sg@famille.fr", "lecture");
+    expect((await s.rpc("supprimerActes", [[id]], lecteur.cookie)).status).toBe(403);
+    expect((await (await s.rpc("chargerActe", [id], cookie)).json()).resultat).not.toBeNull();
+    const apercu = await s.rpc("apercuSuppressionActes", [[id]], lecteur.cookie);
+    expect(apercu.status).toBe(200);
+    expect((await apercu.json()).resultat.supprimables).toHaveLength(1);
+
+    const r = await s.rpc("supprimerActes", [[id]], cookie);
+    expect(r.status).toBe(200);
+    expect((await r.json()).resultat.supprimes).toEqual([id]);
+    const journal = lireJournal({});
+    expect(journal.some((l) => l.fonction === "supprimerActes")).toBe(true);
+    expect(journal.some((l) => l.fonction === "apercuSuppressionActes")).toBe(false);
   });
 });
