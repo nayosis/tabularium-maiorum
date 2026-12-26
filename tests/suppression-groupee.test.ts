@@ -187,6 +187,9 @@ describe("suppression groupée", () => {
     await actes.supprimerActes([X]);
     expect((await actes.chargerActe(Y))!.pages).toHaveLength(1);
     expect(existsSync(cheminImage(nom))).toBe(true);
+    // Dernier document : l'image part aussi (et ne reste pas dans le dossier commun à tous les tests).
+    await actes.supprimerActes([Y]);
+    expect(existsSync(cheminImage(nom))).toBe(false);
 
     const nom2 = "partagee-b.jpg";
     writeFileSync(cheminImage(nom2), "x");
