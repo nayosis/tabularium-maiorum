@@ -3,7 +3,7 @@
 Les demandes, rangées par version. Case cochée : codé ; « à tester » : pas encore validé à l'usage.
 Les versions déjà publiées sont dans [CHANGELOG.md](CHANGELOG.md).
 
-## Prochaine version
+## 1.13.0
 
 - [x] Arbre : montrer que deux ancêtres en double sont la même personne (case unique si les branches sont voisines,
   sinon renvoi vers la case principale) — **à tester**
