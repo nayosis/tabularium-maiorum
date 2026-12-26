@@ -5,6 +5,26 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la nu
 
 ## [Non publié]
 
+### Ajouté
+
+- **Arbre : ancêtres en double.** Quand un même couple est ancêtre par deux branches (mariage entre cousins), il n'est
+  plus dessiné comme deux couples différents. Branches voisines : une seule case par personne, reliée en violet à ses
+  enfants. Branches éloignées : le second exemplaire est réduit, en pointillé, avec « Même personne que 74 » ; un clic
+  y mène, et ses ancêtres ne sont dessinés qu'une fois. La case principale porte tous ses numéros Sosa (« 74 · 76 »).
+- **Arbre : échelle des années.** En option, chaque personne est placée à la hauteur de son année de naissance, avec
+  les années à gauche. Point : année connue ; barre : date approximative ; case en pointillé : année estimée d'après
+  les proches. Trois espacements au choix ; disponible aussi dans la vue « Famille élargie ».
+
+### English
+
+- **Tree: repeated ancestors.** A couple who are ancestors through two branches (cousins marrying) is no longer drawn
+  as two different couples. Neighbouring branches: one box per person, linked in purple to their children. Distant
+  branches: the second copy is reduced and dashed, with “Même personne que 74”; click it to go there, and its ancestors
+  are drawn only once. The main box shows all its Sosa numbers (“74 · 76”).
+- **Tree: year scale.** Optionally, each person is placed at the height of their birth year, with the years on the
+  left. Dot: known year; bar: approximate date; dashed box: year estimated from relatives. Three spacings; also
+  available in the “Famille élargie” view.
+
 ## [1.12.0] — 2026-12-26
 
 ### Ajouté

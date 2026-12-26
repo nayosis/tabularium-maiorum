@@ -22,6 +22,12 @@ export type Noeud = {
   racine?: boolean;
   /** Vue « famille élargie » : lien de parenté avec la personne choisie (« oncle », « cousine germaine »…). */
   parente?: string;
+  /** Même ancêtre par plusieurs branches : ses autres numéros Sosa. */
+  autresSosa?: number[];
+  /** Exemplaire réduit d'un ancêtre dessiné ailleurs (sans ses propres ancêtres) : la case principale. */
+  double?: { cle: string; sosa: number };
+  /** Vue « échelle des années » : année de naissance et sa hauteur (la case peut être décalée). */
+  temps?: { annee: number; y: number; plage: { min: number; max: number } | null; estimee: boolean };
   x: number;
   y: number;
 };
@@ -29,7 +35,8 @@ export type Noeud = {
 /** Union dont l'enfant est issu, quand le parent a eu des enfants de plusieurs unions. */
 export type UnionLien = { rang: number; total: number; conjointId: string | null; teinte: number };
 
-export type Lien = { parent: Noeud; enfant: Noeud; union?: UnionLien };
+/** `implexe` : couple dessiné une seule fois, relié à plusieurs de ses enfants, tous ancêtres de la racine. */
+export type Lien = { parent: Noeud; enfant: Noeud; union?: UnionLien; implexe?: boolean };
 
 /** Couleurs des unions successives (traits parent → enfants, noms des conjoints). */
 // Ni bleu ni rose : réservés au sexe des personnes.
@@ -100,23 +107,64 @@ export function index(d: DonneesArbre) {
   };
 }
 
+/** Tous les numéros Sosa de chaque ancêtre, du plus petit au plus grand. */
+function numerosSosa(idx: ReturnType<typeof index>, racine: Personne, generations: number) {
+  const res = new Map<string, number[]>();
+  let rang: [Personne, number][] = [[racine, 1]];
+  for (let gen = 0; gen <= generations && rang.length; gen++) {
+    const suivant: [Personne, number][] = [];
+    for (const [p, sosa] of rang) {
+      res.set(p.id, [...(res.get(p.id) ?? []), sosa]);
+      const { pere, mere } = idx.pereMere(p.id);
+      if (pere) suivant.push([pere, sosa * 2]);
+      if (mere) suivant.push([mere, sosa * 2 + 1]);
+    }
+    rang = suivant;
+  }
+  return res;
+}
+const generationSosa = (sosa: number) => 31 - Math.clz32(sosa);
+
 export function disposerArbre(d: DonneesArbre, racineId: string, opt: Options) {
   const idx = index(d);
   const racine = idx.parId.get(racineId);
   if (!racine) return { noeuds: [] as Noeud[], liens: [] as Lien[] };
 
   // --- Ascendants (vers le haut) ---
+  // Un ancêtre commun à plusieurs branches (implexe) a plusieurs numéros Sosa ; sa case principale porte le plus
+  // petit. Ailleurs : le couple entier est relié à la case principale si les branches se touchent, sinon renvoi.
+  const sosas = numerosSosa(idx, racine, opt.ascendants);
+  /** Dernière case posée sur chaque ligne : dit si deux branches se touchent. */
+  const derniere = new Map<number, string>();
   const noeudsAsc: Noeud[] = [];
   const liensAsc: Lien[] = [];
   let colonne = 0;
   const asc = (p: Personne, gen: number, sosa: number): Noeud => {
     const n: Noeud = { cle: `a${sosa}`, personne: p, sosa, x: 0, y: -gen * RANG || 0 };
     noeudsAsc.push(n);
+    derniere.set(gen, n.cle);
+    const [principal, ...autres] = sosas.get(p.id)!;
+    if (principal !== sosa) {
+      n.double = { cle: `a${principal}`, sosa: principal };
+      n.x = colonne++;
+      return n;
+    }
+    if (autres.length) n.autresSosa = autres;
     if (gen >= opt.ascendants) {
       n.x = colonne++;
       return n;
     }
     const { pere, mere } = idx.pereMere(p.id);
+    const sp = pere && sosas.get(pere.id)![0];
+    const sm = mere && sosas.get(mere.id)![0];
+    if (sp && sm && sp !== sosa * 2 && sm === sp + 1 && generationSosa(sp) === gen + 1 && derniere.get(gen + 1) === `a${sm}`) {
+      n.x = colonne++;
+      for (const cle of [`a${sp}`, `a${sm}`]) {
+        for (const l of liensAsc) if (l.parent.cle === cle) l.implexe = true;
+        liensAsc.push({ parent: noeudsAsc.find((x) => x.cle === cle)!, enfant: n, implexe: true });
+      }
+      return n;
+    }
     const branches = (
       [
         [pere, "pere", sosa * 2],
@@ -127,6 +175,7 @@ export function disposerArbre(d: DonneesArbre, racineId: string, opt: Options) {
       const inconnu = role === "pere" ? !!p.pereInconnu : !!p.mereInconnue;
       const vide: Noeud = { cle: `a${s}`, personne: null, manquant: { enfantId: p.id, role, inconnu }, sosa: s, x: colonne++, y: -(gen + 1) * RANG };
       noeudsAsc.push(vide);
+      derniere.set(gen + 1, vide.cle);
       return vide;
     });
     for (const b of branches) liensAsc.push({ parent: b, enfant: n });

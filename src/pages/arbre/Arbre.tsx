@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { ActionIcon, Box, Button, Center, Drawer, Group, Paper, SegmentedControl, Select, Stack, Text, Tooltip } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import { IconAdjustmentsHorizontal, IconArrowsMaximize, IconBinaryTree2, IconFileSearch, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconArrowsMaximize, IconBinaryTree2, IconFileSearch, IconTimeline, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { arbreRoute } from "../../router";
@@ -12,6 +12,7 @@ import { ecrire } from "../../lib/query";
 import { LECTURE_SEULE } from "../../lib/mode";
 import { BOITE, couleurUnion, COULEURS_UNIONS, disposerArbre, ligneDeces, ligneNaissance, type Lien, type Noeud } from "./disposition";
 import { disposerFamille, type LienCouple } from "./famille";
+import { pasAnnees, placerParAnnees, type Echelle } from "./annees";
 import { PanneauFiche } from "./PanneauFiche";
 import { actesDeVie, libelleActe, PASTILLE } from "../../components/IconesActes";
 import { actesAPortee } from "../../lib/actesAPortee";
@@ -38,6 +39,10 @@ const ecrireRacine = (id: string) => {
 };
 
 
+/** Largeur à l'écran de la bande des années (vue « échelle des années »). */
+const BANDE_ANNEES = 44;
+/** Ancêtre commun à plusieurs branches, et repères des années. */
+const VIOLET = "#7950f2";
 const COULEUR_SEXE: Record<string, string> = { M: "#1c7ed6", F: "#d6336c" };
 const GENERATIONS = ["1", "2", "3", "4", "5", "6", "7", "8"].map((v) => ({ value: v, label: v }));
 /** Descendants : 0 pour ne montrer que l'ascendance. */
@@ -82,11 +87,16 @@ export function Arbre() {
   const [vueArbre, setVueArbre] = useMemoire<"sablier" | "famille">("arbre.vue", "sablier");
   const [remonter, setRemonter] = useMemoire("arbre.remonter", "2");
   const [descendre, setDescendre] = useMemoire("arbre.descendre", "1");
-  const { noeuds, liens, couples } = useMemo(() => {
-    if (!data || !racineId) return { noeuds: [], liens: [], couples: [] };
-    if (vueArbre === "famille") return disposerFamille(data, racineId, { remonter: +remonter, descendre: +descendre });
-    return { ...disposerArbre(data, racineId, { ascendants: +ascendants, descendants: +descendants }), couples: [] };
-  }, [data, racineId, ascendants, descendants, vueArbre, remonter, descendre]);
+  const [parAnnees, setParAnnees] = useMemoire("arbre.annees", false);
+  const [espacement, setEspacement] = useMemoire("arbre.annees.espacement", "6");
+  const { noeuds, liens, couples, echelle } = useMemo(() => {
+    if (!data || !racineId) return { noeuds: [], liens: [], couples: [], echelle: null };
+    const d =
+      vueArbre === "famille"
+        ? disposerFamille(data, racineId, { remonter: +remonter, descendre: +descendre })
+        : { ...disposerArbre(data, racineId, { ascendants: +ascendants, descendants: +descendants }), couples: [] };
+    return parAnnees && d.noeuds.length ? placerParAnnees(d, +espacement) : { ...d, echelle: null };
+  }, [data, racineId, ascendants, descendants, vueArbre, remonter, descendre, parAnnees, espacement]);
 
   // Personnes affichées dont un acte est à portée (une personne peut occuper plusieurs cases).
   const aPortee = useMemo(() => {
@@ -174,6 +184,38 @@ export function Arbre() {
               Actes à portée ({aPortee.size})
             </Button>
           </Tooltip>
+          <Tooltip label="Place chaque personne à la hauteur de son année de naissance. Point : année connue ; barre : date approximative ; case en pointillé : année estimée d'après les proches" multiline w={300}>
+            <Button
+              size="xs"
+              variant={parAnnees ? "light" : "default"}
+              color="violet"
+              leftSection={<IconTimeline size={14} />}
+              aria-pressed={parAnnees}
+              onClick={() => setParAnnees(!parAnnees)}
+            >
+              Échelle des années
+            </Button>
+          </Tooltip>
+          {parAnnees && (
+            <Select
+              size="xs"
+              w={{ base: "100%", sm: 150 }}
+              data={[
+                { value: "4", label: "Années serrées" },
+                { value: "6", label: "Années normales" },
+                { value: "9", label: "Années espacées" },
+              ]}
+              value={espacement}
+              onChange={(v) => v && setEspacement(v)}
+              aria-label="Espacement des années"
+              allowDeselect={false}
+            />
+          )}
+          {parAnnees && !echelle && noeuds.length > 0 && (
+            <Text size="xs" c="dimmed">
+              Aucune date de naissance connue dans cet arbre.
+            </Text>
+          )}
     </>
   );
 
@@ -182,13 +224,13 @@ export function Arbre() {
       key={selection.personne.id}
       individuId={selection.personne.id}
       pleineLargeur={telephone}
-      sousTitre={[selection.parente, selection.sosa && vueArbre === "sablier" ? `Sosa ${selection.sosa}` : null].filter(Boolean).join(" · ") || null}
+      sousTitre={[selection.parente, selection.sosa && vueArbre === "sablier" ? `Sosa ${[selection.sosa, ...(selection.autresSosa ?? [])].join(", ")}` : null].filter(Boolean).join(" · ") || null}
       estRacine={!!selection.racine}
       onFermer={() => setSelection(null)}
       onCentrer={() => changerRacine(selection.personne!.id)}
       onChoisir={(id) => {
         // Dans l'arbre affiché : on la sélectionne ; sinon on recentre l'arbre sur elle.
-        const n = noeuds.find((x) => x.personne?.id === id);
+        const n = noeuds.find((x) => x.personne?.id === id && !x.double);
         if (n) setSelection(n);
         else changerRacine(id);
       }}
@@ -231,10 +273,11 @@ export function Arbre() {
         <Group gap={0} wrap="nowrap" align="stretch" flex={1} style={{ minHeight: 0 }}>
         <Box pos="relative" flex={1} style={{ minHeight: 0, minWidth: 0 }}>
           <Dessin
-            cle={`${racineId}-${vueArbre}-${ascendants}-${descendants}-${remonter}-${descendre}`}
+            cle={`${racineId}-${vueArbre}-${ascendants}-${descendants}-${remonter}-${descendre}-${parAnnees ? espacement : ""}`}
             noeuds={noeuds}
             liens={liens}
             couples={couples}
+            echelle={echelle}
             selection={selection}
             misEnAvant={filtrePortee ? aPortee : null}
             onSelect={(n) => (n?.manquant ? (LECTURE_SEULE ? null : ajouterParent(n)) : setSelection(n))}
@@ -265,6 +308,8 @@ type DessinProps = {
   liens: Lien[];
   /** Parents dessinés dans deux branches : reliés par un pointillé. */
   couples?: LienCouple[];
+  /** Vue « échelle des années » : lignes et étiquettes des années. */
+  echelle: Echelle | null;
   selection: Noeud | null;
   /** Personnes à mettre en avant : les autres cases sont atténuées. Null : tout l'arbre normalement. */
   misEnAvant: Set<string> | null;
@@ -272,7 +317,7 @@ type DessinProps = {
   onOuvrir: (n: Noeud) => void;
 };
 
-function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSelect, onOuvrir }: DessinProps) {
+function Dessin({ cle, noeuds, liens, couples = [], echelle, selection, misEnAvant, onSelect, onOuvrir }: DessinProps) {
   const { ref, width: cw, height: ch } = useElementSize();
   const svgRef = useRef<SVGSVGElement>(null);
   const [vue, setVue] = useState<Vue>({ x: 0, y: 0, s: 1 });
@@ -287,11 +332,22 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
     const maxX = Math.max(...noeuds.map((n) => n.x)) + BOITE.l / 2 + 20;
     const minY = Math.min(...noeuds.map((n) => n.y)) - BOITE.h / 2 - 20;
     const maxY = Math.max(...noeuds.map((n) => n.y)) + BOITE.h / 2 + 20;
-    const s = Math.min(cw / (maxX - minX), ch / (maxY - minY), 1.2);
-    setVue({ s, x: (minX + maxX) / 2 - cw / s / 2, y: (minY + maxY) / 2 - ch / s / 2 });
+    // À gauche, la bande des années ne doit pas recouvrir les cases.
+    const bande = echelle ? BANDE_ANNEES : 0;
+    const s = Math.min((cw - bande) / (maxX - minX), ch / (maxY - minY), 1.2);
+    setVue({ s, x: (minX + maxX) / 2 - (cw + bande) / s / 2, y: (minY + maxY) / 2 - ch / s / 2 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cw, ch, cle, noeuds.length]);
-  useEffect(ajuster, [ajuster]);
+  /** Clic sur un exemplaire réduit : aller à la case principale. Le double-clic, lui, ouvre la fiche. */
+  const saut = useRef<{ quand: number; noeud: Noeud } | null>(null);
+  const vientDeSauter = () => !!saut.current && Date.now() - saut.current.quand < 500;
+  const centrer = (n: Noeud) => setVue((v) => ({ ...v, x: n.x - cw / v.s / 2, y: n.y - ch / v.s / 2 }));
+  useEffect(() => {
+    // Le panneau qui s'ouvre change la largeur : rester sur la case où l'on vient d'aller.
+    if (vientDeSauter()) centrer(saut.current!.noeud);
+    else ajuster();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ajuster]);
 
   const zoomer = (f: number, cx = cw / 2, cy = ch / 2) =>
     setVue((v) => {
@@ -319,6 +375,29 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
   const h = BOITE.h;
   const l = BOITE.l;
   const simple = vue.s < SEUIL_SIMPLE;
+
+  const choisir = (n: Noeud | null) => {
+    const principal = n?.double && noeuds.find((x) => x.cle === n.double!.cle);
+    if (!principal) return onSelect(n);
+    saut.current = { quand: Date.now(), noeud: principal };
+    centrer(principal);
+    onSelect(principal);
+  };
+
+  // Bas du plus bas des parents de chaque case : les traits d'un couple se rejoignent à la même hauteur.
+  const basParents = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const { parent, enfant } of liens) m.set(enfant.cle, Math.max(m.get(enfant.cle) ?? -Infinity, parent.y + BOITE.h / 2));
+    return m;
+  }, [liens]);
+
+  const annees = useMemo(() => {
+    if (!echelle) return [];
+    const pas = pasAnnees((echelle.y(1) - echelle.y(0)) * vue.s);
+    const res: number[] = [];
+    for (let a = Math.floor(echelle.min / pas) * pas - pas; a <= echelle.max + pas * 2; a += pas) res.push(a);
+    return res;
+  }, [echelle, vue.s]);
 
   return (
     <Box ref={ref} h="100%" style={{ overflow: "hidden", background: "var(--t-fond-doux)" }}>
@@ -362,17 +441,21 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
           pincement.retirer(e);
           const g = geste.current;
           geste.current = null;
-          if (g && !g.bouge) onSelect(g.noeud);
+          if (g && !g.bouge && !vientDeSauter()) choisir(g.noeud);
         }}
         onPointerCancel={(e) => {
           pincement.retirer(e);
           geste.current = null;
         }}
         onDoubleClick={(e) => {
-          const n = noeudSous(e as unknown as RPointerEvent);
+          const n = vientDeSauter() ? saut.current!.noeud : noeudSous(e as unknown as RPointerEvent);
           if (n?.personne) onOuvrir(n);
         }}
       >
+        {echelle &&
+          annees.map((a) => (
+            <line key={a} x1={vue.x} x2={vue.x + cw / vue.s} y1={echelle.y(a)} y2={echelle.y(a)} stroke="var(--t-trait)" strokeWidth={1 / vue.s} strokeDasharray={`${2 / vue.s} ${5 / vue.s}`} />
+          ))}
         <g opacity={misEnAvant ? 0.35 : undefined}>
         {/* Couples dans deux branches : pointillé rose entre les deux cases, au-dessus. */}
         {couples.map((c, i) => {
@@ -394,7 +477,9 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
         {liens.map((lk, i) => {
           const y1 = lk.parent.y + h / 2;
           const y2 = lk.enfant.y - h / 2;
-          const ym = (y1 + y2) / 2;
+          // À l'échelle des années, les hauteurs varient : on passe juste sous le couple.
+          const bas = basParents.get(lk.enfant.cle) ?? y1;
+          const ym = echelle && bas + 14 < y2 ? bas + 14 : (bas + y2) / 2;
           // Plusieurs unions : un départ décalé sous la case et une couleur par union.
           const u = lk.union;
           const decalage = u ? Math.min(48, (l - 60) / Math.max(1, u.total - 1)) : 0;
@@ -404,8 +489,8 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
               key={i}
               d={`M${x1},${y1} V${ym} H${lk.enfant.x} V${y2}`}
               fill="none"
-              stroke={u ? couleurUnion(u) : "#adb5bd"}
-              strokeWidth={u ? 2 : 1.5}
+              stroke={u ? couleurUnion(u) : lk.implexe ? VIOLET : "#adb5bd"}
+              strokeWidth={u || lk.implexe ? 2 : 1.5}
               strokeDasharray={lk.parent.manquant ? "4 4" : undefined}
             />
           );
@@ -440,7 +525,32 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
           }
           const p = n.personne!;
           const couleur = COULEUR_SEXE[p.sexe ?? ""] ?? "#adb5bd";
-          const sel = selection?.cle === n.cle;
+          const sel = selection?.personne?.id === p.id;
+          if (n.double) {
+            return (
+              <g key={n.cle} data-noeud={n.cle} opacity={attenue} style={{ cursor: "pointer" }}>
+                <title>{`${nom(p)} : même personne que le Sosa ${n.double.sosa} (cliquer pour y aller)`}</title>
+                <rect x={x} y={y} width={l} height={h} rx={10} fill="var(--t-case)" stroke={sel ? "#0ca678" : couleur} strokeWidth={sel ? 3 : 1.5} strokeDasharray="5 4" />
+                <text x={x + 14} y={y + (simple ? 34 : 22)} fontSize={simple ? 22 : 14} fontWeight={700} fill="var(--t-texte-2)">
+                  {tronquer((p.nom ?? "?").toUpperCase(), simple ? 12 : 16)}
+                </text>
+                {!simple && (
+                  <>
+                    <text x={x + l - 8} y={y + 16} textAnchor="end" fontSize={11} fill="var(--t-texte-doux)">
+                      {n.sosa}
+                    </text>
+                    <text x={x + 14} y={y + 40} fontSize={13} fill="var(--t-texte-3)">
+                      {tronquer(p.prenoms ?? "", 24)}
+                    </text>
+                  </>
+                )}
+                <text x={x + 14} y={y + (simple ? 68 : 74)} fontSize={simple ? 20 : 12} fontWeight={600} fill={VIOLET}>
+                  {simple ? `= ${n.double.sosa}` : `Même personne que ${n.double.sosa}`}
+                </text>
+              </g>
+            );
+          }
+          const numeros = [n.sosa, ...(n.autresSosa ?? [])];
           // Homonymes : le qualificatif ou le nom de la mère après les prénoms (les dates sont déjà dans la case).
           const d = distinction(p.id);
           const marque = d?.qualificatif ?? d?.mere ?? null;
@@ -456,6 +566,7 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
                 fill={n.racine ? "var(--t-case-racine)" : "var(--t-case)"}
                 stroke={sel ? "#0ca678" : couleur}
                 strokeWidth={sel || n.racine ? 3 : 1.5}
+                strokeDasharray={n.temps?.estimee ? "5 4" : undefined}
               />
               {n.parente && !simple && (
                 <text x={n.x} y={y - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill="#0ca678">
@@ -464,8 +575,9 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
               )}
               <rect x={x} y={y + 8} width={4} height={h - 16} rx={2} fill={couleur} />
               {n.sosa && !simple && (
-                <text x={x + l - 8} y={y + 16} textAnchor="end" fontSize={11} fill="var(--t-texte-doux)">
-                  {n.sosa}
+                <text x={x + l - 8} y={y + 16} textAnchor="end" fontSize={11} fontWeight={n.autresSosa ? 600 : undefined} fill={n.autresSosa ? VIOLET : "var(--t-texte-doux)"}>
+                  {n.autresSosa && <title>{`Même ancêtre par plusieurs branches : Sosa ${numeros.join(", ")}`}</title>}
+                  {numeros.length > 2 ? `${n.sosa} +${numeros.length - 1}` : numeros.join(" · ")}
                 </text>
               )}
               {/* Actes reliés : naissance, mariage, décès (couleur = relié, pastille orange = à portée, gris = à trouver). */}
@@ -500,7 +612,7 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
                 {/* Portrait en haut à gauche ; nom et prénoms décalés à sa droite. */}
                 {p.portrait && <PortraitSvg portrait={p.portrait} cx={x + 32} cy={y + 30} r={20} couleur={couleur} />}
                 <text x={x + (p.portrait ? 58 : 14)} y={y + 22} fontSize={14} fontWeight={700} fill="var(--t-texte)">
-                  {tronquer((p.nom ?? "?").toUpperCase(), p.portrait ? 11 : 16)}
+                  {tronquer((p.nom ?? "?").toUpperCase(), (p.portrait ? 11 : 16) - (n.autresSosa ? 4 : 0))}
                 </text>
                 <text x={x + (p.portrait ? 58 : 14)} y={y + 40} fontSize={13} fill="var(--t-texte-2)">
                   {marque ? (
@@ -542,6 +654,36 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSel
             </g>
           );
         })}
+        {/* Année de naissance sur le bord gauche : point (connue) ou barre (plage) ; trait si la case est décalée. */}
+        {echelle &&
+          noeuds.map((n) => {
+            if (!n.temps || !n.personne) return null;
+            const { y: ya, plage, estimee } = n.temps;
+            const x = n.x - l / 2;
+            return (
+              <g key={`t${n.cle}`} opacity={misEnAvant && !misEnAvant.has(n.personne.id) ? 0.25 : undefined} pointerEvents="none">
+                {Math.abs(n.y - ya) > h / 2 && <path d={`M${x},${ya} V${n.y}`} stroke={VIOLET} strokeWidth={1.5} strokeDasharray="2 3" />}
+                {plage ? (
+                  <rect x={x - 3} y={echelle.y(plage.min)} width={6} height={echelle.y(plage.max) - echelle.y(plage.min)} rx={3} fill={VIOLET} fillOpacity={0.55} />
+                ) : (
+                  <circle cx={x} cy={ya} r={5} fill={estimee ? "var(--t-case)" : VIOLET} stroke={VIOLET} strokeWidth={1.5} />
+                )}
+              </g>
+            );
+          })}
+        {/* Étiquettes des années, toujours au bord gauche de l'écran. */}
+        {echelle && (
+          <g transform={`translate(${vue.x} 0)`} pointerEvents="none">
+            <rect x={0} y={vue.y} width={BANDE_ANNEES / vue.s} height={ch / vue.s} fill="var(--t-fond-doux)" />
+            {annees.map((a) => (
+              <g key={a} transform={`translate(0 ${echelle.y(a)}) scale(${1 / vue.s})`}>
+                <text x={8} y={4} fontSize={12} fill="var(--t-texte-3)">
+                  {a}
+                </text>
+              </g>
+            ))}
+          </g>
+        )}
       </svg>
 
       <Paper pos="absolute" bottom={12} left={12} shadow="sm" p={6} withBorder>
