@@ -5,6 +5,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la nu
 
 ## [Non publié]
 
+### Ajouté
+
+- **Arbre : actes à portée.** Une pastille orange signale les actes de naissance et de décès qui manquent alors que
+  le jour exact et la commune sont déjà connus (par un acte de mariage, par exemple) : il ne reste qu'à ouvrir le bon
+  registre. Le bouton « Actes à portée » les compte dans l'arbre affiché et atténue les autres personnes ; le panneau
+  de la personne le rappelle sous la date et le lieu.
+
 ## [1.11.0] — 2026-10-29
 
 ### Ajouté

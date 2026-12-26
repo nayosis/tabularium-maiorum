@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { ActionIcon, Box, Center, Drawer, Group, Paper, SegmentedControl, Select, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Button, Center, Drawer, Group, Paper, SegmentedControl, Select, Stack, Text, Tooltip } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import { IconAdjustmentsHorizontal, IconArrowsMaximize, IconBinaryTree2, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconArrowsMaximize, IconBinaryTree2, IconFileSearch, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { arbreRoute } from "../../router";
@@ -13,7 +13,8 @@ import { LECTURE_SEULE } from "../../lib/mode";
 import { BOITE, couleurUnion, COULEURS_UNIONS, disposerArbre, ligneDeces, ligneNaissance, type Lien, type Noeud } from "./disposition";
 import { disposerFamille, type LienCouple } from "./famille";
 import { PanneauFiche } from "./PanneauFiche";
-import { actesDeVie } from "../../components/IconesActes";
+import { actesDeVie, libelleActe, PASTILLE } from "../../components/IconesActes";
+import { actesAPortee } from "../../lib/actesAPortee";
 import { PortraitSvg } from "../../components/Portrait";
 import { useMemoire } from "../../lib/onglets";
 import { useEcran } from "../../lib/ecran";
@@ -87,6 +88,18 @@ export function Arbre() {
     return { ...disposerArbre(data, racineId, { ascendants: +ascendants, descendants: +descendants }), couples: [] };
   }, [data, racineId, ascendants, descendants, vueArbre, remonter, descendre]);
 
+  // Personnes affichées dont un acte est à portée (une personne peut occuper plusieurs cases).
+  const aPortee = useMemo(() => {
+    const ids = new Set<string>();
+    for (const { personne } of noeuds) {
+      if (!personne) continue;
+      const a = actesAPortee(personne);
+      if (a.naissance || a.deces) ids.add(personne.id);
+    }
+    return ids;
+  }, [noeuds]);
+  const [filtrePortee, setFiltrePortee] = useMemoire("arbre.aPortee", false);
+
   const changerRacine = (id: string | null) => id && navigate({ to: "/arbre", search: { racine: id } });
   const ouvrirFiche = (id: string) => navigate({ to: "/individus/$individuId", params: { individuId: id } });
 
@@ -149,6 +162,18 @@ export function Arbre() {
               />
             </>
           )}
+          <Tooltip label="Met en avant les personnes dont le jour et le lieu de naissance ou de décès sont connus, sans l'acte" multiline w={280}>
+            <Button
+              size="xs"
+              variant={filtrePortee ? "light" : "default"}
+              color="orange"
+              leftSection={<IconFileSearch size={14} />}
+              aria-pressed={filtrePortee}
+              onClick={() => setFiltrePortee(!filtrePortee)}
+            >
+              Actes à portée ({aPortee.size})
+            </Button>
+          </Tooltip>
     </>
   );
 
@@ -211,6 +236,7 @@ export function Arbre() {
             liens={liens}
             couples={couples}
             selection={selection}
+            misEnAvant={filtrePortee ? aPortee : null}
             onSelect={(n) => (n?.manquant ? (LECTURE_SEULE ? null : ajouterParent(n)) : setSelection(n))}
             onOuvrir={(n) => n.personne && ouvrirFiche(n.personne.id)}
           />
@@ -240,11 +266,13 @@ type DessinProps = {
   /** Parents dessinés dans deux branches : reliés par un pointillé. */
   couples?: LienCouple[];
   selection: Noeud | null;
+  /** Personnes à mettre en avant : les autres cases sont atténuées. Null : tout l'arbre normalement. */
+  misEnAvant: Set<string> | null;
   onSelect: (n: Noeud | null) => void;
   onOuvrir: (n: Noeud) => void;
 };
 
-function Dessin({ cle, noeuds, liens, couples = [], selection, onSelect, onOuvrir }: DessinProps) {
+function Dessin({ cle, noeuds, liens, couples = [], selection, misEnAvant, onSelect, onOuvrir }: DessinProps) {
   const { ref, width: cw, height: ch } = useElementSize();
   const svgRef = useRef<SVGSVGElement>(null);
   const [vue, setVue] = useState<Vue>({ x: 0, y: 0, s: 1 });
@@ -345,6 +373,7 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, onSelect, onOuvri
           if (n?.personne) onOuvrir(n);
         }}
       >
+        <g opacity={misEnAvant ? 0.35 : undefined}>
         {/* Couples dans deux branches : pointillé rose entre les deux cases, au-dessus. */}
         {couples.map((c, i) => {
           const [g, dr] = c.a.x < c.b.x ? [c.a, c.b] : [c.b, c.a];
@@ -382,12 +411,14 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, onSelect, onOuvri
           );
         })}
 
+        </g>
         {noeuds.map((n) => {
+          const attenue = misEnAvant && !(n.personne && misEnAvant.has(n.personne.id)) && selection?.cle !== n.cle ? 0.25 : undefined;
           const x = n.x - l / 2;
           const y = n.y - h / 2;
           if (n.manquant?.inconnu) {
             return (
-              <g key={n.cle}>
+              <g key={n.cle} opacity={attenue}>
                 <rect x={x} y={y} width={l} height={h} rx={10} fill="var(--t-case-vide)" stroke="var(--t-trait)" strokeDasharray="2 3" />
                 <text x={n.x} y={n.y + 5} textAnchor="middle" fontSize={13} fontStyle="italic" fill="var(--t-texte-doux)">
                   {n.manquant.role === "pere" ? "Père inconnu" : "Mère inconnue"}
@@ -397,7 +428,7 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, onSelect, onOuvri
           }
           if (n.manquant) {
             return (
-              <g key={n.cle} data-noeud={n.cle} style={{ cursor: "pointer" }}>
+              <g key={n.cle} data-noeud={n.cle} opacity={attenue} style={{ cursor: "pointer" }}>
                 <rect x={x} y={y} width={l} height={h} rx={10} fill="var(--t-case)" fillOpacity={0.6} stroke="var(--t-trait)" strokeDasharray="6 4" />
                 <text x={n.x} y={n.y + 5} textAnchor="middle" fontSize={14} fill="var(--t-texte-doux)">
                   {LECTURE_SEULE ? "" : "+ "}
@@ -414,7 +445,7 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, onSelect, onOuvri
           const d = distinction(p.id);
           const marque = d?.qualificatif ?? d?.mere ?? null;
           return (
-            <g key={n.cle} data-noeud={n.cle} style={{ cursor: "pointer" }}>
+            <g key={n.cle} data-noeud={n.cle} opacity={attenue} style={{ cursor: "pointer" }}>
               <title>{nom(p)}</title>
               <rect
                 x={x}
@@ -437,14 +468,17 @@ function Dessin({ cle, noeuds, liens, couples = [], selection, onSelect, onOuvri
                   {n.sosa}
                 </text>
               )}
-              {/* Actes reliés : naissance, mariage, décès (couleur = relié, gris = à trouver). */}
-              {actesDeVie(p).map(({ Icone, couleur, quoi, relie, rang }) => (
+              {/* Actes reliés : naissance, mariage, décès (couleur = relié, pastille orange = à portée, gris = à trouver). */}
+              {actesDeVie({ ...p, aPortee: actesAPortee(p) }).map(({ Icone, couleur, quoi, relie, portee, rang }) => (
                 <g key={quoi}>
-                  <title>{relie ? `Acte ${quoi} relié` : `Pas d'acte ${quoi} relié`}</title>
+                  <title>{libelleActe({ quoi, relie, portee })}</title>
+                  {portee && (
+                    <circle cx={simple ? x + l - 18 : x + l - 15} cy={y + (simple ? 24 + rang * 26 : 31 + rang * 18)} r={simple ? 13 : 9} fill={PASTILLE.fond} />
+                  )}
                   {simple ? (
-                    <Icone x={x + l - 28} y={y + 14 + rang * 26} size={20} stroke={relie ? 2.2 : 1.5} color={relie ? couleur : "var(--t-inactif)"} />
+                    <Icone x={x + l - 28} y={y + 14 + rang * 26} size={20} stroke={relie || portee ? 2.2 : 1.5} color={relie ? couleur : portee ? PASTILLE.icone : "var(--t-inactif)"} />
                   ) : (
-                    <Icone x={x + l - 22} y={y + 24 + rang * 18} size={14} stroke={relie ? 2 : 1.5} color={relie ? couleur : "var(--t-inactif)"} />
+                    <Icone x={x + l - 22} y={y + 24 + rang * 18} size={14} stroke={relie || portee ? 2 : 1.5} color={relie ? couleur : portee ? PASTILLE.icone : "var(--t-inactif)"} />
                   )}
                 </g>
               ))}

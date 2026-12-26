@@ -12,6 +12,7 @@ import { couleurRole } from "../../lib/libelles";
 import { clicOuvrir } from "../../lib/onglets";
 import { anneeFloue } from "./disposition";
 import { afficherDate } from "../../lib/dates";
+import { actesAPortee } from "../../lib/actesAPortee";
 
 type Props = {
   individuId: string;
@@ -58,6 +59,15 @@ function Personne({ p, onChoisir }: { p: { id: string; nom: string | null; preno
   );
 }
 
+/** Sous une date et un lieu connus précisément, sans l'acte : il est facile à chercher. */
+function APortee({ quoi }: { quoi: string }) {
+  return (
+    <Badge size="sm" variant="light" color="orange" tt="none">
+      Acte {quoi} à portée
+    </Badge>
+  );
+}
+
 /** Colonne de droite de l'arbre : l'essentiel de la fiche de la personne sélectionnée. */
 export function PanneauFiche({ individuId, sousTitre, estRacine, onFermer, onChoisir, onCentrer, pleineLargeur }: Props) {
   const { data: ind } = useQuery({ queryKey: ["individu", individuId], queryFn: () => chargerIndividu(individuId) });
@@ -69,6 +79,8 @@ export function PanneauFiche({ individuId, sousTitre, estRacine, onFermer, onCho
     const l = lieux.find((x) => x.id === id);
     return l ? (l.departement ? `${l.nom} (${l.departement})` : l.nom) : null;
   };
+
+  const aPortee = ind ? actesAPortee({ ...ind, naissanceLieu: ind.naissanceLieuId, decesLieu: ind.decesLieuId }) : undefined;
 
   return (
     <Stack
@@ -140,16 +152,18 @@ export function PanneauFiche({ individuId, sousTitre, estRacine, onFermer, onCho
 
             <Section titre="Vie">
               <Group gap="xs">
-                <IconesActes acteNaissanceId={ind.acteNaissanceId} acteMariage={ind.couples.some((c) => c.acteId)} acteDecesId={ind.acteDecesId} sansUnion={ind.sansUnion} />
+                <IconesActes acteNaissanceId={ind.acteNaissanceId} acteMariage={ind.couples.some((c) => c.acteId)} acteDecesId={ind.acteDecesId} aPortee={aPortee} sansUnion={ind.sansUnion} />
               </Group>
               <Text size="sm">
                 <b>°</b> {[afficherDate(ind.naissance) || anneeFloue(ind.naissanceMin, ind.naissanceMax), commune(ind.naissanceLieuId)].filter(Boolean).join(" · ") || <Text span c="dimmed" size="sm">naissance inconnue</Text>}
               </Text>
+              {aPortee?.naissance && <APortee quoi="de naissance" />}
               {(ind.deces || ind.decesMin || ind.decesMax || ind.decesLieuId) && (
                 <Text size="sm">
                   <b>†</b> {[afficherDate(ind.deces) || anneeFloue(ind.decesMin, ind.decesMax), commune(ind.decesLieuId)].filter(Boolean).join(" · ")}
                 </Text>
               )}
+              {aPortee?.deces && <APortee quoi="de décès" />}
             </Section>
 
             <Section titre="Parents">
