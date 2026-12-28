@@ -3,7 +3,7 @@
 Les demandes, rangées par version. Case cochée : codé ; « à tester » : pas encore validé à l'usage.
 Les versions déjà publiées sont dans [CHANGELOG.md](CHANGELOG.md).
 
-## Prochaine version
+## 1.14.0
 
 - [x] Fiche et panneau de l'arbre : nombre d'ancêtres connus, dont ceux établis par leur acte de naissance — **à tester**
 - [x] Repérer les dates et lieux de naissance ou de décès présents dans les relevés mais absents de la fiche, ou plus

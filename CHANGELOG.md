@@ -5,6 +5,43 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la nu
 
 ## [Non publié]
 
+## [1.14.0] — 2026-12-28
+
+### Ajouté
+
+- **Nombre d'ancêtres.** La fiche et le panneau de l'arbre indiquent combien d'ancêtres sont connus, combien sont sûrs
+  (acte de naissance relié) et sur combien de générations. Un ancêtre présent par plusieurs branches compte une fois.
+- **Relevés plus complets que la fiche.** Une ampoule jaune signale les personnes dont un relevé donne une date ou un
+  lieu de naissance ou de décès absent de la fiche, ou une date plus précise. Elle apparaît sur la case de l'arbre
+  (détail au survol) et sur la fiche, où « Utiliser » reporte la valeur sous le champ concerné. Le bouton « Relevés
+  plus complets » les met en avant dans l'arbre et en donne la liste dans les individus. Une date qui contredit la
+  fiche n'est pas signalée par l'ampoule.
+- **Lieux d'habitation.** La fiche et le panneau de l'arbre retracent les domiciles par date, avec les actes qui les
+  indiquent : domiciles déclarés dans les actes et adresses des registres matricules. « En cette commune » est compris
+  comme la commune de l'acte. Le parcours de vie les place aussi sur sa carte, qui ne montrait que les adresses
+  militaires.
+
+### Modifié
+
+- **Couleurs des relevés de mariage.** L'époux est en bleu et l'épouse en rose, au lieu du jaune commun ; leurs parents
+  sont en bleu et rose, entourés de tirets du côté de l'époux et de pointillés du côté de l'épouse. Les actes déjà
+  saisis changent d'eux-mêmes ; une couleur choisie à la main est conservée.
+
+### English
+
+- **Number of ancestors.** The person's page and the tree panel show how many ancestors are known, how many are certain
+  (birth record linked) and over how many generations. An ancestor found through several branches counts once.
+- **Transcriptions more complete than the person's page.** A yellow bulb marks people for whom a transcription gives a
+  birth or death date or place missing from their page, or a more precise date. It appears on the tree box (details on
+  hover) and on the person's page, where “Utiliser” copies the value into the field. The “Relevés plus complets” button
+  highlights them in the tree and lists them on the people page. A date that contradicts the page is not marked.
+- **Places of residence.** The person's page and the tree panel list homes by date, with the records that mention them:
+  homes stated in records and addresses from military registers. “En cette commune” is read as the record's own place.
+  The life journey map shows them too; it only showed military addresses before.
+- **Colours in marriage records.** The groom is blue and the bride pink, instead of the same yellow; their parents are
+  blue and pink, with a dashed outline on the groom's side and a dotted one on the bride's. Existing records change
+  automatically; a colour chosen by hand is kept.
+
 ## [1.13.0] — 2026-12-26
 
 ### Ajouté
@@ -277,7 +314,8 @@ Première version publique.
 - **Installation** : version ordinateur (Windows, macOS, Linux) ou serveur Docker (amd64, arm64) ; compte
   administrateur créé au premier lancement.
 
-[Non publié]: https://github.com/nayosis/tabularium-maiorum/compare/v1.13.0...HEAD
+[Non publié]: https://github.com/nayosis/tabularium-maiorum/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/nayosis/tabularium-maiorum/compare/v1.10.0...v1.11.0
