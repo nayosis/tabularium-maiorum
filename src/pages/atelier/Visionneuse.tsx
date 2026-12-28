@@ -10,7 +10,7 @@ import { urlImage } from "../../lib/images";
 import { useEcran } from "../../lib/ecran";
 import { LECTURE_SEULE } from "../../lib/mode";
 import { creerPincement } from "../../lib/pincement";
-import { calculerBulles, couleurAnnotation, metriques } from "./bulles";
+import { calculerBulles, contourRole, couleurAnnotation, metriques } from "./bulles";
 
 export type Mode = "deplacer" | "personne" | "note" | "zone-releve";
 
@@ -338,6 +338,7 @@ export function Visionneuse(p: Props) {
           const r = a.releveId ? p.releves.get(a.releveId) : undefined;
           const couleur = couleurAnnotation(a, r);
           const sel = a.id === p.selectionId;
+          const contour = p.contour ? null : contourRole(r?.role, trait * (sel ? 2.4 : 1.6));
           return (
             <g key={a.id} data-annotation={autreActe ? undefined : a.id} opacity={autreActe ? 0.25 : 1}>
               {a.rectangles.map((rc, i) => (
@@ -351,8 +352,9 @@ export function Visionneuse(p: Props) {
                   rx={rc.h * 0.15}
                   fill={p.contour ? "none" : couleur}
                   fillOpacity={sel || a.id === survol ? 0.35 : 0.22}
-                  stroke={p.contour ? (cadreVisible(a.id) ? couleur : "transparent") : sel ? couleur : "none"}
+                  stroke={p.contour ? (cadreVisible(a.id) ? couleur : "transparent") : sel || contour ? couleur : "none"}
                   strokeWidth={p.contour ? trait * (sel || a.id === survol ? 3 : 2) : trait * 1.5}
+                  {...contour}
                   style={p.contour ? { pointerEvents: "all" } : { mixBlendMode: "multiply" }}
                 />
               ))}
@@ -405,6 +407,7 @@ export function Visionneuse(p: Props) {
                 stroke={b.couleur}
                 strokeWidth={m.fs * (sel ? 0.25 : 0.1)}
                 strokeDasharray={note ? `${m.fs * 0.5} ${m.fs * 0.3}` : undefined}
+                {...(note ? null : contourRole(b.role, m.fs * (sel ? 0.28 : 0.16)))}
               />
               <circle cx={b.x} cy={b.y} r={rayon} fill={b.couleur} stroke="white" strokeWidth={rayon * 0.15} />
               <text x={b.x} y={b.y + rayon * 0.4} fontSize={rayon * 1.15} fontWeight={700} textAnchor="middle" fill="white">

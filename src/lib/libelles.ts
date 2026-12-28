@@ -104,13 +104,25 @@ export const libelle = (liste: { value: string; label: string }[], v: string | n
 /** Couleur de surlignage par rôle. */
 export function couleurRole(role: string | null | undefined): string {
   const r = (role ?? "").toLowerCase();
-  if (r === "enfant" || r === "défunt" || r === "conscrit" || r === "chef de ménage" || r === "testateur" || r.startsWith("époux") || r.startsWith("épouse"))
+  if (r === "enfant" || r === "défunt" || r === "conscrit" || r === "chef de ménage" || r === "testateur")
     return "#f59f00";
-  if (r.startsWith("père")) return "#1c7ed6";
-  if (r.startsWith("mère")) return "#d6336c";
+  if (r.startsWith("père") || r.startsWith("époux") || r === "futur époux") return "#1c7ed6";
+  if (r.startsWith("mère") || r.startsWith("épouse") || r === "future épouse") return "#d6336c";
   if (r === "parrain" || r === "marraine") return "#7048e8";
   if (r === "témoin" || r === "déclarant") return "#2f9e44";
   return "#868e96";
+}
+
+/** Contour des parents des mariés : tirets du côté de l'époux, pointillés du côté de l'épouse. */
+export function traitRole(role: string | null | undefined): "tirets" | "points" | null {
+  const cote = (role ?? "").trim().toLowerCase().match(/^(?:père|mère) .*(époux|épouse)$/)?.[1];
+  return cote === "époux" ? "tirets" : cote === "épouse" ? "points" : null;
+}
+
+/** Le même contour pour une étiquette ou une pastille ; rien pour les autres rôles. */
+export function bordureRole(role: string | null | undefined) {
+  const t = traitRole(role);
+  return t ? { outline: `2px ${t === "tirets" ? "dashed" : "dotted"} ${couleurRole(role)}` } : undefined;
 }
 
 export const nomComplet = (p: { nom?: string | null; prenoms?: string | null }) =>

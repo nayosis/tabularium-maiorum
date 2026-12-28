@@ -41,8 +41,8 @@ type Enfant = Pick<Personne, "naissance" | "naissanceMin" | "naissanceLieuId" | 
   sexe: string | null;
 };
 
-/** Localité habitée à une date (registre matricule : localités successives). */
-export type Domicile = { date: string | null; lieu: string };
+/** Localité habitée à une date (domicile déclaré dans un acte, localités d'un registre matricule). */
+export type Domicile = { date: string | null; lieu: string; /** Commune déjà reconnue, et début au format ISO. */ lieuId?: string | null; min?: string | null };
 
 export type SujetParcours = Personne & { couples: Union[]; enfants: Enfant[]; domiciles?: Domicile[] };
 
@@ -94,7 +94,7 @@ export function etapesVie(p: SujetParcours, lieux: LieuGps[], lieuActe: Map<stri
   }
   for (const d of p.domiciles ?? []) {
     if (!d.lieu.trim()) continue;
-    ajouter({ quoi: "domicile", libelle: `Domicile : ${d.lieu.trim()}`, date: d.date, lieu: lieuDansTexte(d.lieu, lieux) }, analyserDate(d.date)?.min ?? null);
+    ajouter({ quoi: "domicile", libelle: `Domicile : ${d.lieu.trim()}`, date: d.date, lieu: (d.lieuId ? parId.get(d.lieuId) : null) ?? lieuDansTexte(d.lieu, lieux) }, d.min ?? analyserDate(d.date)?.min ?? null);
   }
   if (p.deces || p.decesLieuId || p.acteDecesId) {
     ajouter({ quoi: "deces", libelle: "Décès", date: p.deces, lieu: lieu(p.decesLieuId, p.acteDecesId) }, p.decesMin);

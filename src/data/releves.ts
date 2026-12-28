@@ -66,6 +66,41 @@ export const evenementsIndividus = () =>
     .where(isNotNull(releve.individuId));
 export type EvenementIndividu = Awaited<ReturnType<typeof evenementsIndividus>>[number];
 
+/** Relevés rattachés, tous individus confondus : de quoi les comparer aux fiches (voir lib/apports). */
+export const relevesRattaches = () =>
+  db
+    .select({
+      individuId: releve.individuId,
+      id: releve.id,
+      acteId: acte.id,
+      acteTitre: acte.titre,
+      acteType: acte.type,
+      acteDate: acte.date,
+      acteDateMax: acte.dateMax,
+      acteLieuId: acte.lieuId,
+      acteLieuNom: lieu.nom,
+      role: releve.role,
+      nom: releve.nom,
+      nomEcrit: releve.nomEcrit,
+      prenoms: releve.prenoms,
+      prenomsEcrits: releve.prenomsEcrits,
+      sexe: releve.sexe,
+      profession: releve.profession,
+      naissance: releve.naissance,
+      naissanceMin: releve.naissanceMin,
+      naissanceMax: releve.naissanceMax,
+      naissanceLieu: releve.naissanceLieu,
+      deces: releve.deces,
+      decesMin: releve.decesMin,
+      decesMax: releve.decesMax,
+      decesLieu: releve.decesLieu,
+    })
+    .from(releve)
+    .innerJoin(acte, eq(acte.id, releve.acteId))
+    .leftJoin(lieu, eq(lieu.id, acte.lieuId))
+    .where(isNotNull(releve.individuId))
+    .orderBy(asc(acte.dateMin));
+
 /** Tous les relevés d'un ensemble d'actes (les autres personnes citées avec quelqu'un). */
 export const relevesDesActes = async (acteIds: string[]) =>
   acteIds.length ? avecActe().where(inArray(releve.acteId, acteIds)).orderBy(asc(releve.ordre)) : [];

@@ -8,10 +8,10 @@ import type { Rect } from "../../db/schema";
 import { annotationsPages, chargerActe } from "../../data/actes";
 import { relevesActe } from "../../data/releves";
 import { urlImage } from "../../lib/images";
-import { couleurRole, libelle, libelleType, NATURES } from "../../lib/libelles";
+import { bordureRole, couleurRole, libelle, libelleType, NATURES } from "../../lib/libelles";
 import { retour } from "../../lib/onglets";
 import { creerPincement } from "../../lib/pincement";
-import { texteAutoReleve } from "../atelier/bulles";
+import { contourRole, texteAutoReleve } from "../atelier/bulles";
 import { BoutonCitation } from "../../components/Citations";
 
 type Vue = { x: number; y: number; s: number };
@@ -164,6 +164,7 @@ export function VisionneuseMobile({ acteId, releveInitial }: { acteId: string; r
               // Photo : seule la personne choisie est entourée (la photo reste visible).
               if (photo && !sel) return null;
               const couleur = photo ? (r?.individuId ? "#0ca678" : "#f08c00") : couleurRole(r?.role);
+              const contour = photo ? null : contourRole(r?.role, (sel ? 3 : 2) / vue.s);
               return a.rectangles.map((rc, i) => (
                 <rect
                   key={`${a.id}-${i}`}
@@ -174,8 +175,9 @@ export function VisionneuseMobile({ acteId, releveInitial }: { acteId: string; r
                   rx={rc.h * 0.15}
                   fill={photo ? "none" : couleur}
                   fillOpacity={sel ? 0.35 : 0.15}
-                  stroke={photo || sel ? couleur : "none"}
+                  stroke={photo || sel || contour ? couleur : "none"}
                   strokeWidth={3 / vue.s}
+                  {...contour}
                   onClick={() => setSelection(a.releveId)}
                 />
               ));
@@ -210,7 +212,7 @@ export function VisionneuseMobile({ acteId, releveInitial }: { acteId: string; r
             >
               <Group gap="xs" wrap="nowrap">
                 {!photo && (
-                  <Badge size="xs" variant="light" color={couleurRole(r.role)} miw={56}>
+                  <Badge size="xs" variant="light" color={couleurRole(r.role)} miw={56} style={bordureRole(r.role)}>
                     {r.role ?? "?"}
                   </Badge>
                 )}

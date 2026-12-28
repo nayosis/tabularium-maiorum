@@ -13,10 +13,6 @@ type ReleveMilitaire = { id: string; acteId: string; acteTitre: string; acteType
 export const relevesMilitaires = <R extends ReleveMilitaire>(releves: R[]) =>
   releves.filter((r) => (r.acteType === "matricule" || r.acteType === "table_matricule") && aDuMilitaire(r.militaire));
 
-/** Localités successives (registre matricule), pour le parcours de vie. */
-export const domicilesMilitaires = (releves: ReleveMilitaire[]) =>
-  relevesMilitaires(releves).flatMap((r) => (r.militaire?.adresses ?? []).filter((a) => a.lieu?.trim()));
-
 /** Fiche : le service militaire relevé sur les registres matricules. */
 export function ServiceMilitaire({ releves, nom, prenoms }: { releves: ReleveMilitaire[]; nom: string | null; prenoms: string | null }) {
   const navigate = useNavigate();

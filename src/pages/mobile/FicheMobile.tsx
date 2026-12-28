@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Accordion, ActionIcon, Box, Badge, Button, Center, Drawer, Group, Loader, SegmentedControl, Stack, Text, TextInput, Textarea, Title,
 } from "@mantine/core";
@@ -17,14 +17,19 @@ import { Portrait } from "../../components/Portrait";
 import { LieuSelect, useLieux, useNoms } from "../../components/selects";
 import { Trace } from "../../components/Trace";
 import { useAutoSave } from "../../hooks/useAutoSave";
-import { couleurRole, nomComplet, SEXES } from "../../lib/libelles";
+import { bordureRole, couleurRole, nomComplet, SEXES } from "../../lib/libelles";
 import { LECTURE_SEULE } from "../../lib/mode";
 import { retour } from "../../lib/onglets";
 import { anneeFloue } from "../arbre/disposition";
 import { JournalRecherches } from "../JournalRecherches";
 import { DoutesFiche } from "../../components/Doutes";
 import { SourcesFiche } from "../../components/Citations";
-import { domicilesMilitaires, relevesMilitaires, ServiceMilitaire } from "../../components/ServiceMilitaire";
+import { relevesMilitaires, ServiceMilitaire } from "../../components/ServiceMilitaire";
+import { Ascendance } from "../../components/Ascendance";
+import { LignesApport } from "../../components/Apports";
+import { ListeLieuxHabites } from "../../components/LieuxHabites";
+import { apportsReleves } from "../../lib/apports";
+import { domicilesParcours, lieuxHabites } from "../../lib/domiciles";
 import { afficherDate } from "../../lib/dates";
 
 type Proche = { id: string; nom: string | null; prenoms: string | null; naissanceMin?: string | null; naissanceMax?: string | null; decesMin?: string | null; decesMax?: string | null };
@@ -87,6 +92,7 @@ export function FicheMobile({ individuId }: { individuId: string }) {
   const [edition, setEdition] = useState(false);
   const navigate = useNavigate();
   const { nom } = useNoms();
+  const sejours = useMemo(() => lieuxHabites(releves, lieux), [releves, lieux]);
 
   if (isLoading) return <Center h="100%"><Loader /></Center>;
   if (!ind) return <Center h="100%"><Text>Individu introuvable.</Text></Center>;
@@ -95,6 +101,7 @@ export function FicheMobile({ individuId }: { individuId: string }) {
   const naissance = [afficherDate(ind.naissance), commune(ind.naissanceLieuId)].filter(Boolean).join(" · ");
   const deces = [afficherDate(ind.deces), commune(ind.decesLieuId)].filter(Boolean).join(" · ");
   const acteIds = [...new Set(releves.map((r) => r.acteId))];
+  const apports = apportsReleves(ind, releves);
 
   return (
     <Stack gap={0} h="100%" style={{ overflowY: "auto" }}>
@@ -132,7 +139,10 @@ export function FicheMobile({ individuId }: { individuId: string }) {
           </Stack>
         </Group>
         {naissance && <Text size="sm">° {naissance}</Text>}
+        <LignesApport apports={apports} champs={["naissance", "naissanceLieu"]} />
         {deces && <Text size="sm">† {deces}</Text>}
+        <LignesApport apports={apports} champs={["deces", "decesLieu"]} />
+        <Ascendance individuId={ind.id} />
         <Trace creePar={ind.creePar} modifiePar={ind.modifiePar} modifieLe={ind.modifieLe} />
       </Stack>
 
@@ -190,10 +200,19 @@ export function FicheMobile({ individuId }: { individuId: string }) {
           </Accordion.Panel>
         </Accordion.Item>
 
+        {sejours.length > 0 && (
+          <Accordion.Item value="domiciles">
+            <Accordion.Control>Lieux d'habitation</Accordion.Control>
+            <Accordion.Panel>
+              <ListeLieuxHabites sejours={sejours} />
+            </Accordion.Panel>
+          </Accordion.Item>
+        )}
+
         <Accordion.Item value="parcours">
           <Accordion.Control>Parcours de vie</Accordion.Control>
           <Accordion.Panel>
-            <ParcoursVie personne={{ ...ind, domiciles: domicilesMilitaires(releves) }} />
+            <ParcoursVie personne={{ ...ind, domiciles: domicilesParcours(sejours) }} />
           </Accordion.Panel>
         </Accordion.Item>
 
@@ -222,7 +241,7 @@ export function FicheMobile({ individuId }: { individuId: string }) {
             {releves.map((r) => (
               <AnchorLink key={r.id} to="/actes/$acteId" params={{ acteId: r.acteId }} search={{ releve: r.id }} display="block" py={6}>
                 <Group gap={6} wrap="nowrap" align="flex-start">
-                  <Badge size="xs" variant="light" color={couleurRole(r.role)} miw={60} mt={3}>
+                  <Badge size="xs" variant="light" color={couleurRole(r.role)} miw={60} mt={3} style={bordureRole(r.role)}>
                     {r.role ?? "?"}
                   </Badge>
                   <Text size="sm" style={{ flex: 1, minWidth: 0 }} lineClamp={2}>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { ActionIcon, Box, Button, Center, Drawer, Group, Paper, SegmentedControl, Select, Stack, Text, Tooltip } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import { IconAdjustmentsHorizontal, IconArrowsMaximize, IconBinaryTree2, IconFileSearch, IconTimeline, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconArrowsMaximize, IconBinaryTree2, IconBulb, IconFileSearch, IconTimeline, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { arbreRoute } from "../../router";
@@ -16,6 +16,8 @@ import { pasAnnees, placerParAnnees, type Echelle } from "./annees";
 import { PanneauFiche } from "./PanneauFiche";
 import { actesDeVie, libelleActe, PASTILLE } from "../../components/IconesActes";
 import { actesAPortee } from "../../lib/actesAPortee";
+import { AMPOULE, useApports } from "../../components/Apports";
+import { phraseApport, type Apport } from "../../lib/apports";
 import { PortraitSvg } from "../../components/Portrait";
 import { useMemoire } from "../../lib/onglets";
 import { useEcran } from "../../lib/ecran";
@@ -109,6 +111,14 @@ export function Arbre() {
     return ids;
   }, [noeuds]);
   const [filtrePortee, setFiltrePortee] = useMemoire("arbre.aPortee", false);
+  // Personnes affichées dont les relevés en disent plus que la fiche.
+  const apports = useApports();
+  const aCompleter = useMemo(() => new Set(noeuds.flatMap(({ personne: p }) => (p && apports.has(p.id) ? [p.id] : []))), [noeuds, apports]);
+  const [filtreApports, setFiltreApports] = useMemoire("arbre.apports", false);
+  const misEnAvant = useMemo(
+    () => (filtrePortee || filtreApports ? new Set([...(filtrePortee ? aPortee : []), ...(filtreApports ? aCompleter : [])]) : null),
+    [filtrePortee, filtreApports, aPortee, aCompleter],
+  );
 
   const changerRacine = (id: string | null) => id && navigate({ to: "/arbre", search: { racine: id } });
   const ouvrirFiche = (id: string) => navigate({ to: "/individus/$individuId", params: { individuId: id } });
@@ -182,6 +192,18 @@ export function Arbre() {
               onClick={() => setFiltrePortee(!filtrePortee)}
             >
               Actes à portée ({aPortee.size})
+            </Button>
+          </Tooltip>
+          <Tooltip label="Met en avant les personnes dont un relevé donne une date ou un lieu de naissance ou de décès absent de la fiche, ou une date plus précise" multiline w={280}>
+            <Button
+              size="xs"
+              variant={filtreApports ? "light" : "default"}
+              color="yellow"
+              leftSection={<IconBulb size={14} />}
+              aria-pressed={filtreApports}
+              onClick={() => setFiltreApports(!filtreApports)}
+            >
+              Relevés plus complets ({aCompleter.size})
             </Button>
           </Tooltip>
           <Tooltip label="Place chaque personne à la hauteur de son année de naissance. Point : année connue ; barre : date approximative ; case en pointillé : année estimée d'après les proches" multiline w={300}>
@@ -279,7 +301,8 @@ export function Arbre() {
             couples={couples}
             echelle={echelle}
             selection={selection}
-            misEnAvant={filtrePortee ? aPortee : null}
+            misEnAvant={misEnAvant}
+            apports={apports}
             onSelect={(n) => (n?.manquant ? (LECTURE_SEULE ? null : ajouterParent(n)) : setSelection(n))}
             onOuvrir={(n) => n.personne && ouvrirFiche(n.personne.id)}
           />
@@ -313,11 +336,13 @@ type DessinProps = {
   selection: Noeud | null;
   /** Personnes à mettre en avant : les autres cases sont atténuées. Null : tout l'arbre normalement. */
   misEnAvant: Set<string> | null;
+  /** Ce que les relevés ajoutent aux fiches : ampoule sur la case. */
+  apports: Map<string, Apport[]>;
   onSelect: (n: Noeud | null) => void;
   onOuvrir: (n: Noeud) => void;
 };
 
-function Dessin({ cle, noeuds, liens, couples = [], echelle, selection, misEnAvant, onSelect, onOuvrir }: DessinProps) {
+function Dessin({ cle, noeuds, liens, couples = [], echelle, selection, misEnAvant, apports, onSelect, onOuvrir }: DessinProps) {
   const { ref, width: cw, height: ch } = useElementSize();
   const svgRef = useRef<SVGSVGElement>(null);
   const [vue, setVue] = useState<Vue>({ x: 0, y: 0, s: 1 });
@@ -554,6 +579,8 @@ function Dessin({ cle, noeuds, liens, couples = [], echelle, selection, misEnAva
           // Homonymes : le qualificatif ou le nom de la mère après les prénoms (les dates sont déjà dans la case).
           const d = distinction(p.id);
           const marque = d?.qualificatif ?? d?.mere ?? null;
+          const plus = apports.get(p.id);
+          const rayon = simple ? 16 : 11;
           return (
             <g key={n.cle} data-noeud={n.cle} opacity={attenue} style={{ cursor: "pointer" }}>
               <title>{nom(p)}</title>
@@ -650,6 +677,14 @@ function Dessin({ cle, noeuds, liens, couples = [], echelle, selection, misEnAva
                   </text>
                 )}
                 </>
+              )}
+              {/* Ampoule dans le coin : les relevés en disent plus que la fiche. */}
+              {plus && (
+                <g>
+                  <title>{["Dans les relevés :", ...plus.map(phraseApport)].join("\n")}</title>
+                  <circle cx={x + 5} cy={y + 2} r={rayon} fill={AMPOULE.fond} stroke="var(--t-case)" strokeWidth={2} />
+                  <IconBulb x={x + 5 - rayon * 0.7} y={y + 2 - rayon * 0.7} size={rayon * 1.4} stroke={2} color={AMPOULE.icone} />
+                </g>
               )}
             </g>
           );

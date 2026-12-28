@@ -8,6 +8,14 @@ import type { Individu } from "../db/schema";
 import { analyserDate } from "./dates";
 import { SEXES, libelle } from "./libelles";
 
+/** Ce que la synthèse lit d'un relevé. */
+export type ReleveSynthese = Pick<
+  ReleveAvecActe,
+  | "id" | "acteId" | "acteTitre" | "acteType" | "acteDate" | "acteDateMax" | "acteLieuId" | "acteLieuNom" | "role"
+  | "nom" | "nomEcrit" | "prenoms" | "prenomsEcrits" | "sexe" | "profession"
+  | "naissance" | "naissanceMin" | "naissanceMax" | "naissanceLieu" | "deces" | "decesMin" | "decesMax" | "decesLieu"
+>;
+
 export type Source = { releveId: string; acteId: string; acteTitre: string; role: string | null };
 
 export type Champ = "nom" | "prenoms" | "sexe" | "naissance" | "naissanceLieu" | "deces" | "decesLieu" | "profession";
@@ -38,18 +46,18 @@ export type Proposition = {
 };
 
 export const cleTexte = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
-const role = (r: ReleveAvecActe) => (r.role ?? "").toLowerCase();
-const estEnfant = (r: ReleveAvecActe) => role(r) === "enfant" && (r.acteType === "naissance" || r.acteType === "bapteme");
-const estDefunt = (r: ReleveAvecActe) => role(r) === "défunt" && (r.acteType === "deces" || r.acteType === "sepulture");
+const role = (r: ReleveSynthese) => (r.role ?? "").toLowerCase();
+const estEnfant = (r: ReleveSynthese) => role(r) === "enfant" && (r.acteType === "naissance" || r.acteType === "bapteme");
+const estDefunt = (r: ReleveSynthese) => role(r) === "défunt" && (r.acteType === "deces" || r.acteType === "sepulture");
 
 const dateFloue = (nom: "naissance" | "deces", saisie: string) => {
   const b = analyserDate(saisie);
   return { [nom]: saisie, [`${nom}Min`]: b?.min ?? null, [`${nom}Max`]: b?.max ?? null } as Partial<Individu>;
 };
 
-export function propositions(releves: ReleveAvecActe[]): Proposition[] {
+export function propositions(releves: ReleveSynthese[]): Proposition[] {
   const parCle = new Map<string, Proposition>();
-  const ajouter = (p: Omit<Proposition, "sources">, cle: string, r: ReleveAvecActe) => {
+  const ajouter = (p: Omit<Proposition, "sources">, cle: string, r: ReleveSynthese) => {
     const source = { releveId: r.id, acteId: r.acteId, acteTitre: r.acteTitre, role: r.role };
     const k = `${p.champ}|${cle}`;
     const existante = parCle.get(k);
@@ -117,7 +125,7 @@ const disjointes = (a: Bornes, b: Bornes) => (!!a.max && !!b.min && b.min > a.ma
  * Naissance établie par un acte de naissance / baptême où la personne est « enfant » :
  * date lue dans le relevé, sinon « avant ou le » jour de l'acte. Null s'il n'y en a pas.
  */
-export function naissanceEtablie(releves: ReleveAvecActe[]): Bornes | null {
+export function naissanceEtablie(releves: ReleveSynthese[]): Bornes | null {
   const bornes = releves
     .filter(estEnfant)
     .map((r): Bornes => (r.naissanceMin || r.naissanceMax ? { min: r.naissanceMin, max: r.naissanceMax } : { min: null, max: r.acteDateMax }))
@@ -138,7 +146,7 @@ const fr = (iso: string) => iso.split("-").reverse().join("/");
  * date d'un acte de naissance) :
  * la naissance est dans l'intersection. Null s'il y a moins de deux relevés datés.
  */
-export function croisementNaissance(releves: ReleveAvecActe[]) {
+export function croisementNaissance(releves: ReleveSynthese[]) {
   // Avec un acte de naissance, le croisement des âges n'a plus d'intérêt : l'acte fait foi.
   if (naissanceEtablie(releves)) return null;
   // Bornes de chaque relevé, lues ou déduites (ex. « avant le » date de l'acte de naissance).

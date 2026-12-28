@@ -3,7 +3,7 @@ import {
   Text, TextInput, Textarea, Title,
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IconArrowLeft, IconArrowMerge, IconBinaryTree2, IconUsers, IconHeartPlus, IconMap2, IconTrash, IconUnlink, IconUserPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -23,7 +23,7 @@ import { SEXES, SIGNATURES, TYPES_FILIATION, libelle, nomComplet } from "../lib/
 import { ecrire } from "../lib/query";
 import { ModalFusion } from "./ModalFusion";
 import { DoutesFiche, ModalNouveauDoute } from "../components/Doutes";
-import { SyntheseReleves } from "./SyntheseReleves";
+import { SyntheseReleves, useReporter } from "./SyntheseReleves";
 import { JournalRecherches } from "./JournalRecherches";
 import { ParcoursVie } from "../components/ParcoursVie";
 import { PhotosPersonne } from "../components/PhotosPersonne";
@@ -41,7 +41,12 @@ import { useEcran } from "../lib/ecran";
 import { ajouterRecent } from "../lib/recents";
 import { FicheMobile } from "./mobile/FicheMobile";
 import { SourcesFiche } from "../components/Citations";
-import { domicilesMilitaires, ServiceMilitaire } from "../components/ServiceMilitaire";
+import { ServiceMilitaire } from "../components/ServiceMilitaire";
+import { Ascendance } from "../components/Ascendance";
+import { BadgeApports } from "../components/Apports";
+import { LieuxHabites } from "../components/LieuxHabites";
+import { apportsReleves, LIBELLES_APPORT, valeurApport } from "../lib/apports";
+import { domicilesParcours, lieuxHabites } from "../lib/domiciles";
 import { afficherDate } from "../lib/dates";
 
 /** Fiche individu : complète sur ordinateur et tablette, en sections repliables sur téléphone. */
@@ -69,6 +74,8 @@ function FicheComplete() {
   const [version, setVersion] = useState(0);
   const defilement = useDefilement(`fiche.${individuId}`, !!ind);
   const noms = useNoms();
+  const { data: lieux } = useLieux();
+  const sejours = useMemo(() => lieuxHabites(releves, lieux ?? []), [releves, lieux]);
 
   if (isLoading) return <Center h="100%"><Loader /></Center>;
   if (!ind) return <Center h="100%"><Text>Individu introuvable.</Text></Center>;
@@ -102,6 +109,8 @@ function FicheComplete() {
             <Stack gap={4}>
               <Title order={2}>{noms.nom(ind)}</Title>
               <ResumeIndividu ind={ind} nbReleves={releves.length} />
+              <Ascendance individuId={ind.id} />
+              <BadgeApports apports={apportsReleves(ind, releves)} />
               <Homonymes autres={noms.homonymes(ind)} libelle={noms.libelle} />
             </Stack>
           </Group>
@@ -170,7 +179,8 @@ function FicheComplete() {
               <SourcesFiche ind={ind} acteIds={acteIds} roles={new Map(releves.map((r) => [r.acteId, r.role]))} />
               <ServiceMilitaire releves={releves} nom={ind.nom} prenoms={ind.prenoms} />
               <PhotosPersonne ind={ind} />
-              <ParcoursVie personne={{ ...ind, domiciles: domicilesMilitaires(releves) }} />
+              <LieuxHabites sejours={sejours} />
+              <ParcoursVie personne={{ ...ind, domiciles: domicilesParcours(sejours) }} />
               <JournalRecherches ind={ind} acteIds={acteIds} />
             </>
           }
@@ -334,6 +344,21 @@ function FormIndividu({ ind, releves, suggestions, acteIds, children, journal }:
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       modifier({ [champ]: e.currentTarget.value || null } as Partial<Individu>),
   });
+  // Date ou lieu que les relevés donnent et que la fiche n'a pas : à reporter d'un clic.
+  const reporter = useReporter(v, modifier);
+  const apports = apportsReleves(v, releves);
+  const suggestionsReleves = (quoi: "naissance" | "deces") =>
+    apports
+      .filter((a) => a.champ === quoi || a.champ === `${quoi}Lieu`)
+      .map((a) => (
+        <LigneSuggestion
+          key={a.champ}
+          texte={<>D'après les relevés, {LIBELLES_APPORT[a.champ]} : <b>{valeurApport(a)}</b></>}
+          detail={[a.absent ? null : "plus précis que la fiche", a.discordant ? "les relevés ne concordent pas, voir plus bas" : null, a.proposition.sources[0].acteTitre].filter(Boolean).join(" · ")}
+          bouton="Utiliser"
+          onClick={() => reporter(a.proposition)}
+        />
+      ));
   const suggestionsActe = (quoi: "naissance" | "deces") =>
     suggestions.map((s) =>
       s.type === "acte" && s.quoi === quoi && s.source.acteId !== (quoi === "naissance" ? v.acteNaissanceId : v.acteDecesId) ? (
@@ -372,12 +397,14 @@ function FormIndividu({ ind, releves, suggestions, acteIds, children, journal }:
         <DateFloueInput label="Naissance" value={v.naissance} onChange={(d) => modifier(patchDate("naissance", d))} />
         <LieuSelect label="Lieu de naissance" value={v.naissanceLieuId} onChange={(id) => modifier({ naissanceLieuId: id })} />
       </SimpleGrid>
+      {suggestionsReleves("naissance")}
       <ActeSelect label="Acte de naissance / baptême" value={v.acteNaissanceId} onChange={(id) => modifier({ acteNaissanceId: id })} prioritaires={acteIds} />
       {suggestionsActe("naissance")}
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
         <DateFloueInput label="Décès" value={v.deces} onChange={(d) => modifier(patchDate("deces", d))} />
         <LieuSelect label="Lieu de décès" value={v.decesLieuId} onChange={(id) => modifier({ decesLieuId: id })} />
       </SimpleGrid>
+      {suggestionsReleves("deces")}
       <ActeSelect label="Acte de décès / sépulture" value={v.acteDecesId} onChange={(id) => modifier({ acteDecesId: id })} prioritaires={acteIds} />
       {suggestionsActe("deces")}
       <TextInput label="Profession(s)" {...t("profession")} />

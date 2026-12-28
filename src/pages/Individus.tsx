@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Badge, Button, Center, Group, Paper, ScrollArea, SegmentedControl, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Title, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconLayoutGrid, IconSearch, IconTable, IconTimelineEvent, IconUserPlus } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBulb, IconLayoutGrid, IconSearch, IconTable, IconTimelineEvent, IconUserPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { creerIndividu, type IndividuListe } from "../data/individus";
 import { IconesActes } from "../components/IconesActes";
+import { LignesApport, useApports } from "../components/Apports";
+import type { Apport } from "../lib/apports";
 import { Portrait } from "../components/Portrait";
 import { evenementsReleve } from "../lib/evenements";
 import { creerIndividuDepuisReleve, evenementsIndividus, rattacher, relevesNonRattaches } from "../data/releves";
@@ -51,7 +53,7 @@ function IconeDoute() {
 
 const COULEUR_SEXE: Record<string, string> = { M: "var(--mantine-color-blue-5)", F: "var(--mantine-color-pink-5)" };
 
-function CarteIndividu({ i, pere, mere, onOuvrir }: { i: IndividuListe; pere?: IndividuListe; mere?: IndividuListe; onOuvrir: (e: React.MouseEvent) => void }) {
+function CarteIndividu({ i, pere, mere, apports, onOuvrir }: { i: IndividuListe; apports?: Apport[]; pere?: IndividuListe; mere?: IndividuListe; onOuvrir: (e: React.MouseEvent) => void }) {
   const { nom: nomComplet, mention } = useNoms();
   const distinction = mention(i.id);
   const naissance = [afficherDate(i.naissance), i.naissanceLieuNom].filter(Boolean).join(" · ");
@@ -99,6 +101,7 @@ function CarteIndividu({ i, pere, mere, onOuvrir }: { i: IndividuListe; pere?: I
             † {deces}
           </Text>
         )}
+        <LignesApport apports={apports} champs={["naissance", "naissanceLieu", "deces", "decesLieu"]} />
       </Stack>
       {parents.length > 0 && (
         <Text size="xs" mt={6} lineClamp={2}>
@@ -145,7 +148,11 @@ export function Individus() {
 
   const { nom: nomDistinct, libelle } = useNoms();
   // Le nom distinctif permet aussi de chercher « Veillon Denault » ou « l'aîné ».
-  const filtres = individus.filter((i) => !recherche || sansAccents(`${nomDistinct(i)} ${i.prenoms ?? ""} ${i.nom ?? ""}`).includes(sansAccents(recherche)));
+  const apports = useApports();
+  const [aCompleter, setACompleter] = useMemoire("individus.aCompleter", false);
+  const trouves = individus.filter((i) => !recherche || sansAccents(`${nomDistinct(i)} ${i.prenoms ?? ""} ${i.nom ?? ""}`).includes(sansAccents(recherche)));
+  const nbACompleter = trouves.filter((i) => apports.has(i.id)).length;
+  const filtres = aCompleter ? trouves.filter((i) => apports.has(i.id)) : trouves;
   // Relevés à rattacher : nom et prénoms (écrits ou normalisés) et titre du document ; tous les mots doivent y être.
   const mots = sansAccents(recherche).split(/\s+/).filter(Boolean);
   const relevesFiltres = aRattacher.filter((r) => {
@@ -213,6 +220,7 @@ export function Individus() {
         </Tabs.List>
 
         <Tabs.Panel value="individus" pt="md" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+          <Group gap="sm">
           <SegmentedControl
             w="fit-content"
             size="xs"
@@ -223,6 +231,19 @@ export function Individus() {
               { value: "cartes", label: <Center style={{ gap: 6 }}><IconLayoutGrid size={14} /> Cartes</Center> },
             ]}
           />
+          <Tooltip label="Seulement les personnes dont un relevé donne une date ou un lieu de naissance ou de décès absent de la fiche, ou une date plus précise" multiline w={300}>
+            <Button
+              size="xs"
+              variant={aCompleter ? "light" : "default"}
+              color="yellow"
+              leftSection={<IconBulb size={14} />}
+              aria-pressed={aCompleter}
+              onClick={() => setACompleter(!aCompleter)}
+            >
+              Relevés plus complets ({nbACompleter})
+            </Button>
+          </Tooltip>
+          </Group>
           <ScrollArea flex={1} {...defilement}>
             {vue === "cartes" ? (
               <SimpleGrid cols={{ base: 1, sm: 2, md: 3, xl: 4 }} spacing="sm">
@@ -230,6 +251,7 @@ export function Individus() {
                   <CarteIndividu
                     key={i.id}
                     i={i}
+                    apports={apports.get(i.id)}
                     pere={i.pereId ? parId.get(i.pereId) : undefined}
                     mere={i.mereId ? parId.get(i.mereId) : undefined}
                     onOuvrir={(e) => clicOuvrir(e, `/individus/${i.id}`)}
@@ -269,9 +291,11 @@ export function Individus() {
                       </Table.Td>
                       <Table.Td>
                         <DateEtLieu date={i.naissance} lieu={i.naissanceLieuNom} />
+                        <LignesApport apports={apports.get(i.id)} champs={["naissance", "naissanceLieu"]} />
                       </Table.Td>
                       <Table.Td>
                         <DateEtLieu date={i.deces} lieu={i.decesLieuNom} />
+                        <LignesApport apports={apports.get(i.id)} champs={["deces", "decesLieu"]} />
                       </Table.Td>
                       <Table.Td>{pere && libelle(pere)}</Table.Td>
                       <Table.Td>{mere && libelle(mere)}</Table.Td>

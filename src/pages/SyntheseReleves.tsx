@@ -20,21 +20,12 @@ type Props = {
 
 const MAX_SOURCES = 3;
 
-/** « Ce que disent les relevés » : chaque valeur trouvée, ses sources, et un bouton pour la reporter dans la fiche. */
-export function SyntheseReleves({ releves, fiche, modifier }: Props) {
+const champLieu = (p: Proposition) => (p.champ === "naissanceLieu" ? "naissanceLieuId" : "decesLieuId");
+
+/** Reporte dans la fiche une valeur trouvée dans les relevés. */
+export function useReporter(fiche: Partial<Individu>, modifier: (patch: Partial<Individu>) => void) {
   const { data: lieux = [] } = useLieux();
-  const ps = propositions(releves);
-  const croisement = croisementNaissance(releves);
-
-  const champLieu = (p: Proposition) => (p.champ === "naissanceLieu" ? "naissanceLieuId" : "decesLieuId");
-
-  const estDansFiche = (p: Proposition) => {
-    if (!p.lieu) return dejaDansFiche(p, fiche);
-    const actuel = lieux.find((l) => l.id === fiche[champLieu(p)]);
-    return !!actuel && (actuel.id === p.lieu.id || cleTexte(actuel.nom) === cleTexte(p.lieu.nom));
-  };
-
-  const utiliser = async (p: Proposition) => {
+  return async (p: Proposition) => {
     if (p.lieu) {
       // Lieu de l'acte (id connu), sinon lieu existant du même nom, sinon on le crée.
       const id =
@@ -48,6 +39,21 @@ export function SyntheseReleves({ releves, fiche, modifier }: Props) {
       modifier(p.patch);
     }
   };
+}
+
+/** « Ce que disent les relevés » : chaque valeur trouvée, ses sources, et un bouton pour la reporter dans la fiche. */
+export function SyntheseReleves({ releves, fiche, modifier }: Props) {
+  const { data: lieux = [] } = useLieux();
+  const ps = propositions(releves);
+  const croisement = croisementNaissance(releves);
+
+  const estDansFiche = (p: Proposition) => {
+    if (!p.lieu) return dejaDansFiche(p, fiche);
+    const actuel = lieux.find((l) => l.id === fiche[champLieu(p)]);
+    return !!actuel && (actuel.id === p.lieu.id || cleTexte(actuel.nom) === cleTexte(p.lieu.nom));
+  };
+
+  const utiliser = useReporter(fiche, modifier);
 
   const parChamp = Map.groupBy(ps, (p) => p.champ);
 

@@ -8,11 +8,16 @@ import { STATUTS_RECHERCHE } from "../../lib/recherches";
 import { IconesActes } from "../../components/IconesActes";
 import { Portrait } from "../../components/Portrait";
 import { useLieux, useNoms } from "../../components/selects";
-import { couleurRole } from "../../lib/libelles";
+import { bordureRole, couleurRole } from "../../lib/libelles";
 import { clicOuvrir } from "../../lib/onglets";
 import { anneeFloue } from "./disposition";
 import { afficherDate } from "../../lib/dates";
 import { actesAPortee } from "../../lib/actesAPortee";
+import { apportsReleves } from "../../lib/apports";
+import { lieuxHabites } from "../../lib/domiciles";
+import { Ascendance } from "../../components/Ascendance";
+import { LignesApport } from "../../components/Apports";
+import { ListeLieuxHabites } from "../../components/LieuxHabites";
 
 type Props = {
   individuId: string;
@@ -81,6 +86,9 @@ export function PanneauFiche({ individuId, sousTitre, estRacine, onFermer, onCho
   };
 
   const aPortee = ind ? actesAPortee({ ...ind, naissanceLieu: ind.naissanceLieuId, decesLieu: ind.decesLieuId }) : undefined;
+
+  const apports = ind ? apportsReleves(ind, releves) : [];
+  const sejours = lieuxHabites(releves, lieux);
 
   return (
     <Stack
@@ -157,13 +165,16 @@ export function PanneauFiche({ individuId, sousTitre, estRacine, onFermer, onCho
               <Text size="sm">
                 <b>°</b> {[afficherDate(ind.naissance) || anneeFloue(ind.naissanceMin, ind.naissanceMax), commune(ind.naissanceLieuId)].filter(Boolean).join(" · ") || <Text span c="dimmed" size="sm">naissance inconnue</Text>}
               </Text>
+              <LignesApport apports={apports} champs={["naissance", "naissanceLieu"]} />
               {aPortee?.naissance && <APortee quoi="de naissance" />}
               {(ind.deces || ind.decesMin || ind.decesMax || ind.decesLieuId) && (
                 <Text size="sm">
                   <b>†</b> {[afficherDate(ind.deces) || anneeFloue(ind.decesMin, ind.decesMax), commune(ind.decesLieuId)].filter(Boolean).join(" · ")}
                 </Text>
               )}
+              <LignesApport apports={apports} champs={["deces", "decesLieu"]} />
               {aPortee?.deces && <APortee quoi="de décès" />}
+              <Ascendance individuId={ind.id} />
             </Section>
 
             <Section titre="Parents">
@@ -206,6 +217,12 @@ export function PanneauFiche({ individuId, sousTitre, estRacine, onFermer, onCho
               </Section>
             )}
 
+            {sejours.length > 0 && (
+              <Section titre="Lieux d'habitation">
+                <ListeLieuxHabites sejours={sejours} />
+              </Section>
+            )}
+
             <Section titre={`Relevés (${releves.length})`}>
               {releves.length === 0 && (
                 <Text size="sm" c="dimmed">
@@ -214,7 +231,7 @@ export function PanneauFiche({ individuId, sousTitre, estRacine, onFermer, onCho
               )}
               {releves.map((r) => (
                 <Group key={r.id} gap={6} wrap="nowrap" align="flex-start">
-                  <Badge size="xs" variant="light" color={couleurRole(r.role)} miw={60} mt={3}>
+                  <Badge size="xs" variant="light" color={couleurRole(r.role)} miw={60} mt={3} style={bordureRole(r.role)}>
                     {r.role ?? "?"}
                   </Badge>
                   <Anchor

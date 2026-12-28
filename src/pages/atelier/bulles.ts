@@ -1,5 +1,5 @@
 import type { Annotation, Page, Rect, Releve } from "../../db/schema";
-import { couleurRole } from "../../lib/libelles";
+import { couleurRole, traitRole } from "../../lib/libelles";
 import { afficherDate } from "../../lib/dates";
 
 export const COULEUR_NOTE = "#868e96";
@@ -39,6 +39,15 @@ export function couleurAnnotation(a: Annotation, r: Partial<Releve> | undefined)
   return a.couleur ?? (r ? couleurRole(r.role) : COULEUR_NOTE);
 }
 
+/** Attributs SVG du contour d'un parent des mariés (`e` = épaisseur du trait) ; null pour les autres. */
+export function contourRole(role: string | null | undefined, e: number) {
+  const t = traitRole(role);
+  if (!t) return null;
+  return t === "tirets"
+    ? { strokeWidth: e, strokeDasharray: `${e * 4} ${e * 2.5}` }
+    : { strokeWidth: e * 1.4, strokeDasharray: `0.01 ${e * 2.8}`, strokeLinecap: "round" as const };
+}
+
 function couper(texte: string, max: number): string[] {
   return texte.split("\n").flatMap((ligne) => {
     const lignes: string[] = [];
@@ -57,6 +66,7 @@ function couper(texte: string, max: number): string[] {
 export type Bulle = {
   annotation: Annotation;
   couleur: string;
+  role: string | null;
   lignes: string[];
   x: number;
   y: number;
@@ -109,6 +119,7 @@ export function calculerBulles(page: Page, annotations: Annotation[], releves: M
       return {
         annotation: a,
         couleur: couleurAnnotation(a, r),
+        role: r?.role ?? null,
         lignes,
         x,
         y,

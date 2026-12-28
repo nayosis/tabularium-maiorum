@@ -24,7 +24,7 @@ import { useAutoSave } from "../../hooks/useAutoSave";
 import { useImportImages } from "../../hooks/useImportImages";
 import { choisirImages, importerFichier, urlImage, type ImageEnregistree } from "../../lib/images";
 import {
-  CONFIANCES, NATURES, STATUTS_ACTE, TYPES_ACTE, TYPES_INDEX, couleurRole, libelle, libelleType, nomComplet,
+  CONFIANCES, NATURES, STATUTS_ACTE, TYPES_ACTE, TYPES_INDEX, bordureRole, couleurRole, libelle, libelleType, nomComplet,
 } from "../../lib/libelles";
 import { ecrire } from "../../lib/query";
 import { titreAuto } from "../../lib/titres";
@@ -626,7 +626,11 @@ function ListeReleves({
           style={{ borderRadius: 8, border: "1px solid var(--mantine-color-default-border)" }}
         >
           <Group gap="sm" wrap="nowrap">
+            {!photo && bordureRole(r.role) ? (
+              <Box w={10} h={10} m={2} style={{ ...bordureRole(r.role), borderRadius: "50%", flexShrink: 0 }} />
+            ) : (
             <ColorSwatch color={photo ? (r.individuId ? "#0ca678" : "#f08c00") : couleurRole(r.role)} size={14} />
+            )}
             <Stack gap={0} flex={1}>
               <Text size="sm" fw={500}>
                 {photo

@@ -28,7 +28,7 @@ const LECTURE = new Set([
   "listeLieux", "usagesLieux", "rattachementsLieu",
   "listePhotos", "photosIndividu",
   "recherchesIndividu", "toutesRecherches", "sourcesEtConsultations", "chargerSource",
-  "relevesActe", "relevesIndividu", "evenementsIndividus", "relevesDesActes", "relevesNonRattaches",
+  "relevesActe", "relevesIndividu", "evenementsIndividus", "relevesDesActes", "relevesNonRattaches", "relevesRattaches",
   "listeRegistres",
   "tableauDeBord",
   "listeDoutes", "doutesIndividu",
